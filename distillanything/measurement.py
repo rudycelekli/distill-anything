@@ -1,0 +1,196 @@
+"""Convert attributable cost observations into a qualification ledger."""
+from collections import Counter
+from fractions import Fraction
+
+from .codec import Invalid, digest, fields, is_digest
+from .economics import CATEGORIES, _number
+from .evaluate import METHOD
+
+_VARIANTS = ("baseline", "candidate")
+_VERDICTS = ("ACCEPTED", "REJECTED", "INCONCLUSIVE")
+
+
+def _hash(value):
+    if not is_digest(value):
+        raise Invalid("cost records require evidence SHA-256 commitments")
+    return value
+
+
+def _pinned(value, expected):
+    if digest(value) != _hash(expected):
+        raise Invalid("cost evidence does not match the supplied commitment")
+
+
+def _cost(item):
+    """Return exact USD nanodollars and the source class."""
+    if item is None:
+        return None, "unknown"
+    if type(item) is not dict:
+        raise Invalid("invalid cost observation")
+    kind = item.get("kind")
+    if kind == "billed":
+        fields(item, "kind nanodollars evidence_sha256")
+        _hash(item["evidence_sha256"])
+        return Fraction(_number(item["nanodollars"])), "measured"
+    if kind == "zero":
+        fields(item, "kind evidence_sha256")
+        _hash(item["evidence_sha256"])
+        return Fraction(0), "measured"
+    if kind == "rate":
+        fields(item, "kind unit quantity nanodollars_per_unit rate_basis usage_sha256 rate_sha256")
+        _hash(item["usage_sha256"])
+        _hash(item["rate_sha256"])
+        if (type(item["unit"]) is not str or not item["unit"].strip()
+                or len(item["unit"]) > 64 or item["rate_basis"] not in ("contracted", "reference")):
+            raise Invalid("cost rate requires a named unit and an explicit rate basis")
+        rate = item["nanodollars_per_unit"]
+        if type(rate) is not dict:
+            raise Invalid("rate must be an exact numerator and denominator")
+        fields(rate, "numerator denominator")
+        denominator = _number(rate["denominator"])
+        if denominator == 0:
+            raise Invalid("rate denominator must be positive")
+        return (Fraction(_number(item["quantity"]) * _number(rate["numerator"]), denominator),
+                "measured" if item["rate_basis"] == "contracted" else "illustrative")
+    raise Invalid("unknown cost observation kind")
+
+
+def _holdout(report):
+    if (type(report) is not dict or type(report.get("version")) is not int
+            or report["version"] != 1 or report.get("method") != METHOD):
+        raise Invalid("unsupported paired report")
+    repeats, rows = report.get("repeats"), report.get("rows")
+    if (type(repeats) is not int or not 1 <= repeats <= 25
+            or type(rows) is not list or not 1 <= len(rows) <= 2_000):
+        raise Invalid("invalid paired attempts")
+    holdout, seen = {}, set()
+    for row in rows:
+        if type(row) is not dict or type(row.get("id")) is not str or not row["id"] or row["id"] in seen:
+            raise Invalid("invalid or duplicate report case identity")
+        case_id = row["id"]
+        seen.add(case_id)
+        if row.get("split") != "holdout":
+            continue
+        if type(row.get("supported")) is not bool or type(row.get("runs")) is not dict:
+            raise Invalid("invalid holdout case")
+        holdout[case_id] = row
+        for variant in _VARIANTS:
+            run = row["runs"].get(variant)
+            if type(run) is not dict or type(run.get("accepted")) is not bool:
+                raise Invalid("holdout case lacks paired oracle outcomes")
+            receipts = run.get("oracle_receipts")
+            if type(receipts) is not list or len(receipts) != repeats:
+                raise Invalid("holdout case lacks per-repeat oracle receipts")
+            for receipt in receipts:
+                fields(receipt, "verdict code evidence_sha256")
+                _hash(receipt["evidence_sha256"])
+                if (receipt["verdict"] not in _VERDICTS or type(receipt["code"]) is not str
+                        or not receipt["code"]):
+                    raise Invalid("invalid oracle verdict")
+            if run["accepted"] != all(receipt["verdict"] == "ACCEPTED" for receipt in receipts):
+                raise Invalid("paired outcome disagrees with oracle receipts")
+    if not holdout:
+        raise Invalid("paired report contains no holdout cases")
+    return holdout, repeats
+
+
+def _integer_costs(amounts):
+    """Round positive subtotals by largest remainder, preserving the rounded total."""
+    floor = {key: amount.numerator // amount.denominator for key, amount in amounts.items()}
+    total = sum(amounts.values())
+    target = int(total + Fraction(1, 2))
+    by_remainder = sorted(floor, key=lambda key: (floor[key] - amounts[key], key))
+    for key in by_remainder[:target - sum(floor.values())]:
+        floor[key] += 1
+    return floor
+
+
+def build_ledger(report, observations, *, report_sha256, observations_sha256):
+    """Build a paired ledger from pinned observations, retaining gaps separately."""
+    _pinned(report, report_sha256)
+    _pinned(observations, observations_sha256)
+    fields(observations, "version report_sha256 attempts allocations")
+    if (type(observations["version"]) is not int or observations["version"] != 1
+            or observations["report_sha256"] != report_sha256):
+        raise Invalid("cost observations belong to a different paired report")
+    holdout, repeats = _holdout(report)
+    attempts = observations["attempts"]
+    if type(attempts) is not dict or attempts.keys() != holdout.keys():
+        raise Invalid("cost observations must cover every holdout case")
+    keys = [(case_id, variant, category) for case_id in sorted(holdout)
+            for variant in _VARIANTS for category in CATEGORIES]
+    known = dict.fromkeys(keys, Fraction(0))
+    unknown = set()
+    basis_counts = Counter()
+
+    def record(key, amount, basis):
+        if amount is None:
+            unknown.add(key)
+        else:
+            known[key] += amount
+        basis_counts[basis] += 1
+
+    for case_id, case in holdout.items():
+        pair = attempts[case_id]
+        fields(pair, "baseline candidate")
+        for variant in _VARIANTS:
+            variant_attempts = pair[variant]
+            if type(variant_attempts) is not list or len(variant_attempts) != repeats:
+                raise Invalid("cost evidence must cover every observed repeat")
+            receipts = case["runs"][variant]["oracle_receipts"]
+            for attempt, receipt in zip(variant_attempts, receipts, strict=True):
+                fields(attempt, "oracle_evidence_sha256 costs")
+                if attempt["oracle_evidence_sha256"] != receipt["evidence_sha256"]:
+                    raise Invalid("cost attempt is not bound to its oracle receipt")
+                fields(attempt["costs"], " ".join(CATEGORIES))
+                for category, item in attempt["costs"].items():
+                    record((case_id, variant, category), *_cost(item))
+
+    allocations = observations["allocations"]
+    if type(allocations) is not list or len(allocations) > 500:
+        raise Invalid("invalid shared cost allocations")
+    for allocation in allocations:
+        fields(allocation, "variant category weights observation allocation_sha256")
+        _hash(allocation["allocation_sha256"])
+        variant, category, weights = (allocation[key] for key in ("variant", "category", "weights"))
+        if (variant not in _VARIANTS or category not in CATEGORIES or type(weights) is not dict
+                or not weights or not weights.keys() <= holdout.keys()
+                or any(_number(weight) == 0 for weight in weights.values())):
+            raise Invalid("shared cost allocation is outside the paired holdout")
+        amount, basis = _cost(allocation["observation"])
+        weight_total = sum(weights.values())
+        for case_id, weight in weights.items():
+            share = amount * Fraction(weight, weight_total) if amount is not None else None
+            record((case_id, variant, category), share, basis)
+
+    rounded = {}
+    accepted, known_totals = {}, {}
+    for variant in _VARIANTS:
+        accepted[variant] = sum(case["supported"] and case["runs"][variant]["accepted"]
+                                for case in holdout.values())
+        known_totals[variant] = {}
+        for category in CATEGORIES:
+            column = {key: amount for key, amount in known.items() if key[1:] == (variant, category)}
+            public = _integer_costs(column)
+            known_totals[variant][category] = sum(public.values())
+            rounded.update(public)
+
+    ledger = None
+    if not unknown:
+        basis = "illustrative" if basis_counts["illustrative"] else "measured"
+        ledger = {"version": 1, "report_sha256": report_sha256, "basis": basis,
+                  "cases": {case_id: {variant: {
+                      "evidence_sha256": digest({"observations_sha256": observations_sha256,
+                                                 "case": case_id, "variant": variant}),
+                      "costs": {category: rounded[case_id, variant, category] for category in CATEGORIES}}
+                      for variant in _VARIANTS} for case_id in sorted(holdout)}}
+
+    return {
+        "version": 1, "report_sha256": report_sha256, "observations_sha256": observations_sha256,
+        "status": "incomplete" if unknown else ledger["basis"],
+        "holdout_cases": len(holdout), "repeats": repeats, "accepted": accepted,
+        "known_subtotal_nanos": known_totals, "source_counts": dict(sorted(basis_counts.items())),
+        "missing": [{"case": case, "variant": variant, "category": category}
+                    for case, variant, category in sorted(unknown)],
+        "ledger": ledger,
+    }

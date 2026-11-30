@@ -145,10 +145,10 @@ def evaluate(artifact, suite, *, trace=None, repeats=7, direct=None, oracle=None
         raise Invalid("a direct baseline requires a callable and an exact SHA-256 commitment")
     candidate, baseline = compile_plan(artifact)
     validate_suite(suite, baseline.name)
-    reference = prepare(baseline)
+    original = prepare(baseline)
     optimized = prepare(candidate)
-    variants = {"baseline": reference,
-                "candidate": with_fallback(optimized, reference)
+    variants = {"baseline": original,
+                "candidate": with_fallback(optimized, original)
                 if candidate.fallback == "baseline_once" else optimized,
                 "without_fallback": optimized}
     variant_hashes = {"baseline": artifact["manifest"]["baseline_sha256"],
@@ -164,7 +164,7 @@ def evaluate(artifact, suite, *, trace=None, repeats=7, direct=None, oracle=None
             experiment = compile_workflow(baseline, trace, passes=selected)
             plan, _ = compile_plan(experiment)
             runner = prepare(plan)
-            variants[selected[-1]] = with_fallback(runner, reference) if plan.fallback == "baseline_once" else runner
+            variants[selected[-1]] = with_fallback(runner, original) if plan.fallback == "baseline_once" else runner
             variant_hashes[selected[-1]] = experiment["manifest"]["candidate_sha256"]
     if direct is not None:
         variants["direct"] = direct

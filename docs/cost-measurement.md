@@ -1,0 +1,131 @@
+# Measuring fully loaded cost
+
+Compare the frozen candidate with the strongest eligible direct
+implementation on the same held-out inputs. Use the same machine class,
+repeats, evaluator, and boundary for both arms. Treat every attempt as a
+cost, including retries, timeouts, wrong outputs, and correctly handled
+unsupported inputs. The qualification denominator counts supported cases
+whose verifier accepted every repeat. Normalize totals by workload
+volume when interpreting one-time and shared costs.
+
+## Collect paired observations
+
+Use an independently pinned paired report whose `runs.baseline` entries
+are the direct implementation. Past reports can have a serialized
+`baseline` and a separate `direct` arm. Generate an appropriate paired
+report before applying these cost records. The report requires an oracle
+receipt for every observed repeat. Determine the strongest eligible
+baseline on development evidence before evaluating the protected split.
+
+Record the cost boundary, artifact identities, measurement window,
+machine class, workload volume, rate effective dates, sources, and
+reviewer outside both variants' control. Use a separate budget record
+for any checkout, preparation, or service cost that spans many cases.
+Allocate billed shared costs and measured shared time instead of
+silently dropping them from the comparison.
+
+- Capture execution and verification time separately. Capture setup,
+  metered usage, network, storage and provider charges where applicable.
+  Record both elapsed quantities and the rate basis.
+- Capture operator and reviewer time using approved loaded labor rates.
+  Record development, training and maintenance totals with the study
+  horizon and allocation rule. Attribute costs once when their ledger
+  categories overlap.
+- A public runner with no usage charge can establish a zero invoice
+  amount for that run. That says nothing about deployment opportunity
+  cost or staff time. A public list price applied to measured time is a
+  reference-price estimate.
+
+## Ingest the manifest
+
+`distillanything.measurement.build_ledger` accepts the paired report and
+an observations document, with two separately supplied canonical JSON
+commitments. An observations document has four fields.
+
+| Field | Meaning |
+| --- | --- |
+| `version` | `1` |
+| `report_sha256` | Commitment to the exact paired report |
+| `attempts` | Each holdout case ID maps to `baseline` and `candidate` lists, in report repeat order |
+| `allocations` | Shared cost observations and their allocation weights; use `[]` when the attempt records account for all costs |
+
+Each attempt is an object with `oracle_evidence_sha256` copied from the
+corresponding repeat receipt and a `costs` object with every key in
+`distillanything.economics.CATEGORIES`. A cost value is one of:
+
+| Form | Required evidence |
+| --- | --- |
+| `null` | Amount is unknown |
+| `{"kind":"zero","evidence_sha256":"…"}` | Evidence that the category adds zero cost in this scope, including confirmed inapplicability |
+| `{"kind":"billed","nanodollars":100,"evidence_sha256":"…"}` | Attributable invoice, pay record, or equivalent settlement evidence |
+| A `rate` observation | Measured usage, an exact rate, and separate source commitments |
+
+A rate observation has this shape. The quantities and rate here are
+examples.
+
+```json
+{
+  "kind": "rate",
+  "unit": "second",
+  "quantity": 25,
+  "nanodollars_per_unit": {"numerator": 100000, "denominator": 1},
+  "rate_basis": "contracted",
+  "usage_sha256": "<64 lowercase hex characters>",
+  "rate_sha256": "<64 lowercase hex characters>"
+}
+```
+
+Use `contracted` for a documented attributable rate such as an approved
+load-adjusted internal labor rate or a paid tariff. Use `reference` for
+assumed rates and public list-price conversions. If a bill rounds
+individual jobs or includes idle machine time, meter the actual billed
+unit or allocate the invoice itself.
+
+Each shared allocation has `variant`, `category`, `weights`,
+`observation`, and `allocation_sha256`. `weights` is a nonempty map
+of included holdout IDs to positive integer weights. The observation
+has the same form as an attempt cost. The last field commits to the
+preregistered allocation method, horizon, and source details. For
+example, allocate a release's development cost over the deployment
+horizon using throughput weights. Submit only the slice attributable
+to the measured holdout window. Costs remain rational until final
+rounding. The tool rounds each variant/category subtotal to the
+nearest nanodollar with ties up and distributes rounding remainder
+by largest fractional share, then case ID.
+
+From the evaluator environment, use `distill measure-costs REPORT OBSERVATIONS
+--report-sha256 HASH --observations-sha256 HASH -o MEASUREMENT`.
+Add `--ledger-only` to produce the qualification ledger when all categories
+are valued. An incomplete or illustrative result exits 3.
+
+The matching SDK helper is:
+
+```python
+from distillanything.codec import MAX_REPORT, load, write_new
+from distillanything.measurement import build_ledger
+
+measurement = build_ledger(
+    load("private/report.json", limit=MAX_REPORT),
+    load("private/observations.json", limit=MAX_REPORT),
+    report_sha256=trusted_report_sha256,
+    observations_sha256=trusted_observations_sha256,
+)
+write_new("private/measurement.json", measurement)
+if measurement["ledger"] is not None:
+    write_new("private/costs.json", measurement["ledger"])
+```
+
+An explicit unknown preserves the known subtotal and returns
+`incomplete` with no ledger. A fully valued report using reference rates
+emits an `illustrative` ledger, which cannot satisfy the measured-cost
+gate. A complete report with evidenced zeros, settled amounts, or
+measured usage at contracted rates emits a `measured` ledger for
+independent review.
+
+The helper validates scope, repeat coverage, commitments, and exact
+arithmetic. It cannot establish that supplied records are authentic,
+that their costs are attributable, or that costs were charged exactly
+once. The reviewer checks those properties against the primary
+records. Keep the case-level assessment and accounting artifacts
+under evaluator access controls. Publish aggregates and approved
+commitments after review.

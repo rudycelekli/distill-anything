@@ -22,6 +22,7 @@ Create a policy with these fields.
 | `artifact_sha256` | Artifact's verified content identity |
 | `suite_sha256` | Canonical commitment returned by `distill digest` |
 | `oracle_source_sha256` | SHA-256 of the bytes of the installed `distillanything/evaluate.py` |
+| `baseline_sha256` | Optional pin for an independently selected reference in `variant_hashes.baseline` |
 | `oracle` | Identity returned by `VerifyAnythingOracle().identity` in the evaluator environment |
 
 The policy hash comes from `distill digest POLICY` and should come to the run
@@ -43,6 +44,12 @@ demonstrated gate failure. Qualification can return 0 for `ACCEPT`, 3 for
 Its receipts bind identities and report outcomes. The verifier's
 `INCONCLUSIVE` outcome represents observation failure and blocks acceptance.
 Critical demonstrated failures block qualification.
+
+To evaluate a reviewer-owned direct baseline, pass the approved callable with
+`reference=` and its exact source or bundle hash with `reference_sha256=`
+to the evaluator SDK. The original artifact baseline remains available as its
+fallback and is reported separately. Pin the direct reference in the policy
+when it is the comparison arm.
 
 ## Cost ledger and review
 

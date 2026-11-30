@@ -1,0 +1,99 @@
+# Protected holdout custody
+
+An evaluator outside the optimizer's control owns the inputs, labels,
+classification policy, grouping, and cost evidence. A real protected run
+requires that operator's environment and a trusted channel for commitments.
+The workflow here enforces exact file and code identities within that
+environment. It cannot establish organizational independence or identity on
+its own.
+
+| Role | Access |
+| --- | --- |
+| Candidate author | Development data, artifact, published protocol, approved aggregate results |
+| Custodian | Protected suite, authoritative labels and grouping, frozen artifact, reviewer reference, private runs and cost ledger |
+| Reviewer | Frozen commitments, primary evidence, review decision, approval for public aggregate disclosure |
+
+The custodian should obtain permission for the data and use a separate
+checkout, standard user identity, and private work directory. Keep protected
+labels off command lines and public runners. Avoid shared temp directories
+and shared telemetry. Keep source and package hashes plus trusted timestamps
+or equivalent audit records in custodian-controlled storage. The optimizer
+should have no access to the protected files. The bounded artifact accepts
+only the current input. Verify the installed evaluator and verifier from
+trusted packages. Run with restricted filesystem and network access when
+the private checkout handles confidential data.
+
+## Freeze and evaluate
+
+The custodian receives the exact candidate and commitment through a trusted
+channel, builds a suite with `holdout`, `shift`, and `safety` rows, and chooses
+an approved profile and repeat count before opening results. Freeze candidate,
+suite, verifier identity, and executable source together. Store the returned
+lock hash in a separate trusted record. Preserve its timestamp independently.
+The lock, raw suite, and report stay in custodian storage.
+
+```sh
+umask 077
+mkdir -p "$PRIVATE"
+python -m distillanything.custody freeze artifact.json "$PRIVATE/suite.json" \
+  --artifact-sha256 "$CANDIDATE_DIGEST" --profile mvp -o "$PRIVATE/lock.json"
+python -m distillanything.custody evaluate artifact.json "$PRIVATE/suite.json" "$PRIVATE/lock.json" \
+  --lock-sha256 "$LOCK_DIGEST" -o "$PRIVATE/report.json"
+```
+
+Use the SHA printed by `freeze` as `LOCK_DIGEST`, obtained from the trusted
+lock record. Record the printed `report_sha256` from the evaluation before
+review. A successful command exit means the receipt was written. Its
+`decision` field holds the evaluation disposition.
+
+The CLI compares against the artifact's embedded original. To compare against
+a trusted direct reference, the custodian builds an approved evaluator module
+in the private environment and uses the SDK below. The custodian establishes
+the source commitment independently, vets dependencies, and supplies the
+approved callable. Keep the precise implementation, environment, and
+selection method recorded before inspecting holdout outcomes.
+
+```python
+from distillanything.codec import digest, write_new
+from distillanything.custody import evaluate_protected, freeze
+
+# reviewer_reference and reviewer_reference_sha256 come from the approved evaluator
+lock = freeze(artifact, suite, artifact_sha256=trusted_artifact_sha256, profile="mvp",
+              repeats=7, reference_sha256=reviewer_reference_sha256)
+write_new(private_lock_path, lock)
+# Keep this digest in the private commitment record before running evaluation.
+lock_sha256 = digest(lock)
+report = evaluate_protected(artifact, suite, lock, lock_sha256=lock_sha256,
+                            reference=reviewer_reference, reference_sha256=reviewer_reference_sha256)
+write_new(private_report_path, report)
+```
+
+## Record the decision and export
+
+The reviewer inspects private run records, source provenance, all rejected
+or unsupported attempts, the statistical sampling design, and measured cost
+inputs. The optional `review` command records the reviewer's explicit
+decision and binds the existing cost ledger, report, and qualification
+policy. It creates a digest for the custodian's trusted channel. It performs
+no signature or identity authentication. The existing [qualification
+command](qualification.md) consumes the pinned review record.
+
+```sh
+python -m distillanything.custody review "$PRIVATE/lock.json" "$PRIVATE/report.json" "$PRIVATE/ledger.json" \
+  --lock-sha256 "$LOCK_DIGEST" --report-sha256 "$REPORT_DIGEST" \
+  --reviewer "$REVIEWER" --decision REJECT -o "$PRIVATE/review.json"
+```
+
+For publishing, inspect and approve only the aggregate projection. The
+exporter suppresses each supported or unsupported cohort smaller than ten
+cases. It omits case and group identifiers, labels, expected values, row
+digests, the raw suite hash, oracle receipts and reviewer identity. The report
+commitment uses a nonce kept inside the private lock. Release one fixed
+aggregate to avoid comparing successive exports to infer individual outcomes.
+Even aggregate counts and timings require disclosure approval. A reviewer can
+recompute the public commitment from the private lock and original report.
+
+```sh
+python -m distillanything.custody export "$PRIVATE/lock.json" "$PRIVATE/report.json" \
+  --lock-sha256 "$LOCK_DIGEST" --report-sha256 "$REPORT_DIGEST" -o public-aggregate.json
+```

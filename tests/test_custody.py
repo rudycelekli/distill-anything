@@ -1,0 +1,123 @@
+"""Protected custody checks using isolated, synthetic reviewer data."""
+import unittest
+from copy import deepcopy
+from unittest.mock import patch
+
+from distillanything.codec import Invalid, digest, encode
+from distillanything.compiler import compile_workflow
+from distillanything.custody import evaluate_protected, export_receipt, freeze, review_record
+from distillanything.economics import CATEGORIES
+from distillanything.ir import parse
+from distillanything.oracle import OracleDecision
+from distillanything.runtime import Outcome
+from examples.benchmark import node, workflow
+
+
+class SyntheticOracle:
+    identity = {"name": "verify-anything", "adapter_version": 1,
+                "engine_version": "0.1.0a1", "contract_sha256": "d" * 64}
+
+    def evaluate(self, case, outcome):
+        status = "ok" if case["supported"] else "inconclusive"
+        accepted = outcome.status == status and outcome.value == case["expected"]
+        return OracleDecision("ACCEPTED" if accepted else "REJECTED", "fixture", {})
+
+
+def _case(index, split="holdout"):
+    return {"id": f"private-ID-{index}", "cluster": f"private-CLUSTER-{index}", "split": split,
+            "supported": True, "critical": False, "input": f" private-LABEL-{index} ",
+            "expected": f"private-LABEL-{index}"}
+
+
+class CustodyTest(unittest.TestCase):
+    def setUp(self):
+        spec = workflow("protected_example").document()
+        spec["nodes"] = [node("strip", "string_steps", ["input"], ["strip"], observed=False)]
+        spec["output"] = "strip"
+        self.artifact = compile_workflow(parse(spec))
+        self.suite = {"version": 1, "workflow": "protected_example",
+                      "cases": [_case(i) for i in range(12)] + [_case(12, "shift")]}
+        self.oracle = SyntheticOracle()
+        self.lock = self._freeze()
+
+    def _freeze(self, **options):
+        return freeze(self.artifact, self.suite, artifact_sha256=self.artifact["sha256"],
+                      profile="mvp", repeats=1, oracle=self.oracle, **options)
+
+    def _evaluate(self, lock=None, **options):
+        lock = self.lock if lock is None else lock
+        return evaluate_protected(self.artifact, self.suite, lock, lock_sha256=digest(lock),
+                                  oracle=self.oracle, **options)
+
+    def test_exports_aggregate_without_raw_data_or_dictionary_targets(self):
+        report = self._evaluate()
+        receipt = export_receipt(self.lock, report, lock_sha256=digest(self.lock),
+                                 report_sha256=digest(report))
+        self.assertEqual(receipt["cohorts"]["holdout"]["supported"]["cases"], 12)
+        self.assertEqual(receipt["cohorts"]["holdout"]["supported"]["accepted"]["candidate"], 12)
+        self.assertEqual(receipt["cohorts"]["shift"]["supported"], {"suppressed": True})
+        self.assertEqual(receipt["baseline_kind"], "embedded_original")
+        self.assertNotIn(digest(report).encode(), encode(receipt))
+        self.assertNotIn(digest(self.suite).encode(), encode(receipt))
+        self.assertNotIn(self.lock["public_commitment_nonce"].encode(), encode(receipt))
+        self.assertNotIn(b"private-", encode(receipt))
+
+    def test_private_labels_and_installed_source_cannot_move_after_freeze(self):
+        suite = deepcopy(self.suite)
+        suite["cases"][0]["expected"] += "changed"
+        with self.assertRaises(Invalid):
+            evaluate_protected(self.artifact, suite, self.lock, lock_sha256=digest(self.lock),
+                               oracle=self.oracle)
+        with patch("distillanything.custody._installed_source", return_value="a" * 64):
+            with self.assertRaises(Invalid):
+                self._evaluate()
+
+    def test_freeze_rejects_development_rows_and_substituted_artifact(self):
+        self.suite["cases"].append(_case(1000, "development"))
+        with self.assertRaises(Invalid):
+            self._freeze()
+        with self.assertRaises(Invalid):
+            freeze(self.artifact, self.suite, artifact_sha256="a" * 64, profile="mvp", repeats=1,
+                   oracle=self.oracle)
+
+    def test_public_export_requires_separately_pinned_report(self):
+        report = self._evaluate()
+        trusted_report_sha = digest(report)
+        report["variant_hashes"]["baseline"] = "c" * 64
+        for pin in (trusted_report_sha, digest(report)):
+            with self.assertRaises(Invalid):
+                export_receipt(self.lock, report, lock_sha256=digest(self.lock), report_sha256=pin)
+
+    def test_external_direct_reference_requires_frozen_commitment(self):
+        calls = []
+
+        def reference(value):
+            calls.append(value)
+            return Outcome("ok", value.strip())
+
+        lock = self._freeze(reference_sha256="c" * 64)
+        with self.assertRaises(Invalid):
+            self._evaluate(lock, reference=reference, reference_sha256="b" * 64)
+        with self.assertRaises(Invalid):
+            self._evaluate(lock)
+        with self.assertRaises(Invalid):
+            self._evaluate(reference=reference, reference_sha256="c" * 64)
+        report = self._evaluate(lock, reference=reference, reference_sha256="c" * 64)
+        self.assertEqual(report["variant_hashes"]["baseline"], "c" * 64)
+        self.assertEqual(calls, [case["input"] for case in self.suite["cases"]])
+        self.assertEqual(report["variant_hashes"]["original"], self.artifact["manifest"]["baseline_sha256"])
+
+    def test_reviewer_decision_binds_ledger(self):
+        report = self._evaluate()
+        entry = {"evidence_sha256": "a" * 64, "costs": dict.fromkeys(CATEGORIES, 1)}
+        ledger = {"version": 1, "basis": "illustrative", "report_sha256": digest(report),
+                  "cases": {row["id"]: {"baseline": entry, "candidate": entry}
+                            for row in report["rows"] if row["split"] == "holdout"}}
+        with self.assertRaises(Invalid):
+            review_record(self.lock, report, dict(ledger, cases={}), reviewer="fixture",
+                          decision="REJECT", lock_sha256=digest(self.lock), report_sha256=digest(report))
+        result = review_record(self.lock, report, ledger, reviewer="Fixture Reviewer",
+                               decision="REJECT", lock_sha256=digest(self.lock), report_sha256=digest(report))
+        self.assertEqual(result["reviewer"], "Fixture Reviewer")
+        self.assertEqual(result["policy_sha256"], digest(self.lock["policy"]))
+        self.assertEqual(result["ledger_sha256"], digest(ledger))

@@ -40,6 +40,7 @@ controlled holdout, independent verification, and measured fully loaded costs.
 | `rollback ARTIFACT INPUT` | Execute the original workflow from the manifest |
 | `evaluate ARTIFACT SUITE --trace TRACE` | Run paired evaluation on supplied labels |
 | `economics LEDGER` | Include costs of accepted, rejected, and inconclusive attempts |
+| `measure-costs REPORT OBSERVATIONS` | Attribute cost receipts to paired attempts |
 | `sensitivity SCENARIO` | Stress monthly savings and payback |
 | `qualify REPORT POLICY --policy-sha256 SHA` | Apply pinned acceptance thresholds and review |
 | `drift PREVIOUS CURRENT PREVIOUS_POLICY CURRENT_POLICY` | Compare reviewed monitoring windows |
@@ -62,6 +63,8 @@ python -m examples.benchmark artifacts/reproduction
 
 - [Architecture and contracts](docs/architecture.md)
 - [Public workload benchmark](docs/public-benchmark.md)
+- [Independent reviewer and holdout custody](docs/holdout-custody.md)
+- [Measuring fully loaded costs](docs/cost-measurement.md)
 - [Qualification and economics](docs/qualification.md)
 - [Verify Anything integration](docs/oracle.md)
 - [Upstream research](docs/upstream-research.md)

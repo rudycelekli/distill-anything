@@ -1,0 +1,225 @@
+"""Freeze and evaluate protected data in a reviewer-controlled checkout."""
+import argparse
+import hashlib
+import sys
+from pathlib import Path
+from secrets import token_hex
+from statistics import median
+
+from . import evaluate as evaluator
+from .codec import MAX_REPORT, Invalid, digest, encode, fields, is_digest, load, write_new
+from .compiler import compile_plan
+from .oracle import VerifyAnythingOracle
+from .qualification import VARIANTS, _collect, _pin, _policy, qualify
+
+COHORTS = ("holdout", "shift", "safety")
+MIN_PUBLIC_COHORT = 10
+
+
+def _installed_source():
+    modules = sorted(Path(__file__).parent.glob("*.py"))
+    return digest({p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in modules})
+
+
+def _evaluator_source():
+    return hashlib.sha256(Path(evaluator.__file__).read_bytes()).hexdigest()
+
+
+def _protected_suite(suite, workflow):
+    evaluator.validate_suite(suite, workflow)
+    if any(row["split"] not in COHORTS for row in suite["cases"]):
+        raise Invalid("the protected suite may contain only holdout, shift, and safety cases")
+    if not any(row["split"] == "holdout" and row["supported"] for row in suite["cases"]):
+        raise Invalid("the protected suite needs supported holdout cases")
+
+
+def _valid_repeats(value):
+    return type(value) is int and 1 <= value <= 25
+
+
+def freeze(artifact, suite, *, artifact_sha256, profile, repeats, oracle=None, reference_sha256=None):
+    """Return a private lock. Send only its SHA-256 through a trusted channel."""
+    if not is_digest(artifact_sha256) or not _valid_repeats(repeats):
+        raise Invalid("a trusted artifact SHA-256 and 1–25 repeats are required")
+    if reference_sha256 is not None and not is_digest(reference_sha256):
+        raise Invalid("invalid reviewer reference SHA-256")
+    _, baseline = compile_plan(artifact, expected_sha256=artifact_sha256)
+    _protected_suite(suite, baseline.name)
+    oracle = VerifyAnythingOracle() if oracle is None else oracle
+    baseline_sha256 = reference_sha256 or artifact["manifest"]["baseline_sha256"]
+    policy = {"version": 1, "profile": profile, "artifact_sha256": artifact_sha256,
+              "suite_sha256": digest(suite), "oracle_source_sha256": _evaluator_source(),
+              "baseline_sha256": baseline_sha256, "oracle": oracle.identity}
+    _policy(policy)
+    return {"version": 1, "policy": policy, "package_source_sha256": _installed_source(),
+            "baseline_kind": "reviewer_reference" if reference_sha256 else "embedded_original",
+            "candidate_sha256": artifact["manifest"]["candidate_sha256"],
+            "repeats": repeats, "public_commitment_nonce": token_hex(32)}
+
+
+def _lock(lock, lock_sha256):
+    _pin(lock, lock_sha256)
+    fields(lock, "version policy package_source_sha256 repeats public_commitment_nonce "
+                 "baseline_kind candidate_sha256")
+    if (type(lock["version"]) is not int or lock["version"] != 1 or not _valid_repeats(lock["repeats"])
+            or lock["baseline_kind"] not in ("reviewer_reference", "embedded_original")
+            or not all(is_digest(lock[key]) for key in ("package_source_sha256", "public_commitment_nonce",
+                                                       "candidate_sha256"))):
+        raise Invalid("invalid reviewer lock")
+    policy = lock["policy"]
+    _policy(policy)
+    if not is_digest(policy.get("baseline_sha256")):
+        raise Invalid("reviewer lock requires a baseline commitment")
+    return policy
+
+
+def evaluate_protected(artifact, suite, lock, *, lock_sha256, oracle=None,
+                       reference=None, reference_sha256=None):
+    """Run one frozen protocol. The resulting report belongs in private storage."""
+    policy = _lock(lock, lock_sha256)
+    if _installed_source() != lock["package_source_sha256"] or _evaluator_source() != policy["oracle_source_sha256"]:
+        raise Invalid("installed evaluator source does not match the reviewer lock")
+    _, baseline = compile_plan(artifact, expected_sha256=policy["artifact_sha256"])
+    _protected_suite(suite, baseline.name)
+    _pin(suite, policy["suite_sha256"])
+    oracle = VerifyAnythingOracle() if oracle is None else oracle
+    if oracle.identity != policy["oracle"]:
+        raise Invalid("installed oracle does not match the reviewer lock")
+    if lock["baseline_kind"] == "reviewer_reference":
+        if not callable(reference) or reference_sha256 != policy["baseline_sha256"]:
+            raise Invalid("supply the approved reviewer reference and its locked source commitment")
+        reference_options = {"reference": reference, "reference_sha256": reference_sha256}
+    else:
+        if reference is not None or reference_sha256 is not None:
+            raise Invalid("reviewer reference was not declared when freezing the suite")
+        reference_options = {}
+    report = evaluator.evaluate(artifact, suite, repeats=lock["repeats"], oracle=oracle, **reference_options)
+    _bound_report(lock, report, policy)
+    return report
+
+
+def _bound_report(lock, report, policy):
+    rows = _collect(report, policy)
+    identities = report.get("variant_hashes")
+    if (type(identities) is not dict or report["repeats"] != lock["repeats"]
+            or identities.get("candidate") != lock["candidate_sha256"]
+            or any(split not in COHORTS for split in rows)):
+        raise Invalid("private report does not match the locked run protocol")
+    if not any(row["supported"] for row in rows["holdout"]):
+        raise Invalid("private report lacks supported holdout evidence")
+    if report.get("decision") not in ("REJECT", "INCONCLUSIVE"):
+        raise Invalid("invalid private evaluation disposition")
+    return rows
+
+
+def _aggregate(rows):
+    if len(rows) < MIN_PUBLIC_COHORT:
+        return {"suppressed": True}
+    return {"cases": len(rows), "accepted": {
+        name: sum(row["runs"][name]["accepted"] for row in rows) for name in VARIANTS
+    }, "median_case_latency_ns": {
+        name: median(median(row["runs"][name]["samples_ns"]) for row in rows) for name in VARIANTS
+    }}
+
+
+def export_receipt(lock, report, *, lock_sha256, report_sha256):
+    """Project a separately pinned private report into publication-safe aggregate fields."""
+    policy = _lock(lock, lock_sha256)
+    _pin(report, report_sha256)
+    rows = _bound_report(lock, report, policy)
+    cohorts = {
+        split: {"supported": _aggregate([row for row in rows[split] if row["supported"]]),
+                "unsupported": _aggregate([row for row in rows[split] if not row["supported"]])}
+        for split in COHORTS
+    }
+    return {"version": 1, "kind": "protected-holdout-aggregate",
+            "custody": "requires external reviewer attribution",
+            "lock_sha256": lock_sha256, "artifact_sha256": policy["artifact_sha256"],
+            "private_report_commitment": digest({"domain": "distill-holdout-public-v1",
+                                                 "nonce": lock["public_commitment_nonce"],
+                                                 "report_sha256": report_sha256}),
+            "profile": policy["profile"], "baseline_kind": lock["baseline_kind"],
+            "repeats": lock["repeats"],
+            "minimum_public_cohort": MIN_PUBLIC_COHORT, "cohorts": cohorts,
+            "evaluation_disposition": report["decision"]}
+
+
+def review_record(lock, report, ledger, *, lock_sha256, report_sha256, reviewer, decision):
+    """Bind a custodian's explicit decision without generating a signature."""
+    policy = _lock(lock, lock_sha256)
+    _pin(report, report_sha256)
+    _bound_report(lock, report, policy)
+    if type(reviewer) is not str or not reviewer.strip() or decision not in ("APPROVE", "REJECT"):
+        raise Invalid("an explicit reviewer identity and disposition are required")
+    policy_sha256 = digest(policy)
+    qualify(report, policy, policy_sha256=policy_sha256, ledger=ledger)
+    return {"version": 1, "reviewer": reviewer.strip(), "decision": decision,
+            "policy_sha256": policy_sha256, "report_sha256": report_sha256,
+            "ledger_sha256": digest(ledger)}
+
+
+def _parser():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    command = commands.add_parser("freeze", help="write a private reviewer lock")
+    command.add_argument("artifact")
+    command.add_argument("suite")
+    command.add_argument("--artifact-sha256", required=True)
+    command.add_argument("--profile", choices=("mvp", "v1"), default="mvp")
+    command.add_argument("--repeats", type=int, default=7)
+    command.add_argument("-o", "--output", required=True)
+    command = commands.add_parser("evaluate", help="write a private evaluation report")
+    command.add_argument("artifact")
+    command.add_argument("suite")
+    command.add_argument("lock")
+    command.add_argument("--lock-sha256", required=True)
+    command.add_argument("-o", "--output", required=True)
+    for action, help_text in (("export", "write the aggregate public receipt"),
+                              ("review", "bind a reviewer's explicit decision to the private packet")):
+        command = commands.add_parser(action, help=help_text)
+        command.add_argument("lock")
+        command.add_argument("report")
+        command.add_argument("--lock-sha256", required=True)
+        command.add_argument("--report-sha256", required=True)
+        command.add_argument("-o", "--output", required=True)
+        if action == "review":
+            command.add_argument("ledger")
+            command.add_argument("--reviewer", required=True)
+            command.add_argument("--decision", required=True, choices=("APPROVE", "REJECT"))
+    return parser
+
+
+def main(argv=None):
+    args = _parser().parse_args(argv)
+    try:
+        if args.action == "freeze":
+            document = freeze(load(args.artifact), load(args.suite, limit=MAX_REPORT), artifact_sha256=args.artifact_sha256,
+                              profile=args.profile, repeats=args.repeats)
+        elif args.action == "evaluate":
+            document = evaluate_protected(load(args.artifact), load(args.suite, limit=MAX_REPORT), load(args.lock),
+                                          lock_sha256=args.lock_sha256)
+        else:
+            action = export_receipt
+            extra = {}
+            if args.action == "review":
+                action = review_record
+                extra = {"ledger": load(args.ledger, limit=MAX_REPORT), "reviewer": args.reviewer,
+                         "decision": args.decision}
+            document = action(load(args.lock), load(args.report, limit=MAX_REPORT),
+                              lock_sha256=args.lock_sha256, report_sha256=args.report_sha256, **extra)
+        write_new(args.output, document)
+        keys = {"freeze": "lock_sha256", "evaluate": "report_sha256",
+                "export": "receipt_sha256", "review": "review_sha256"}
+        key = keys[args.action]
+        sys.stdout.buffer.write(encode({key: digest(document)}) + b"\n")
+    except Invalid as exc:
+        sys.stderr.buffer.write(encode({"status": "error", "reason": str(exc)}) + b"\n")
+        return 2
+    except OSError:
+        sys.stderr.buffer.write(encode({"status": "error", "reason": "unable to read or write reviewer evidence"}) + b"\n")
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
