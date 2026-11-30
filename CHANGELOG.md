@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0a1
+
+- Package the offline three-workload demo in the wheel and expose it as
+  `distill-workflows demo`. Keep `distill` for existing local users.
+- Distribute the workflow compiler under the distinct package name
+  `distill-anything-workflows`.
+- Add a manual Trusted Publishing workflow for verified GitHub release files.
+
 ## 0.4.0
 
 - Run a reviewer-approved direct baseline from the custody CLI. The evaluator

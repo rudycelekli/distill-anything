@@ -18,6 +18,7 @@ def _parser():
     parser = argparse.ArgumentParser(prog="distill", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for name, args, help_text in (
+        ("demo", (), "run the installed offline demonstration"),
         ("trace", ("workflow", "input"), "capture a digest-only execution trace"),
         ("compile", ("workflow",), "compile a versioned workflow artifact"),
         ("verify", ("artifact",), "verify artifact transformation lineage"),
@@ -54,6 +55,9 @@ def _parser():
             command.add_argument("--current-sha256", required=True, help="trusted current policy commitment")
             command.add_argument("--previous-cost", help="previous qualification receipt")
             command.add_argument("--current-cost", help="current qualification receipt")
+        if name == "demo":
+            command.add_argument("--output-dir", help="save evidence in a new directory")
+            command.add_argument("--repeats", type=int, default=3)
         if name == "compile":
             command.add_argument("--passes", choices=PASSES, nargs="*", default=PASSES)
         if name == "evaluate":
@@ -63,6 +67,11 @@ def _parser():
 
 
 def _dispatch(args):
+    if args.command == "demo":
+        from .demo import run_demo
+
+        result = run_demo(args.output_dir, repeats=args.repeats)
+        return result, 4 if result["decision"] == "REJECT" else 0
     if args.command == "trace":
         trace = capture(parse(load(args.workflow)), load(args.input))
         return trace, (0 if trace["status"] == "ok" else 3)

@@ -5,7 +5,23 @@ measure cost per accepted outcome. Distill Anything is a local Python research
 prototype for deterministic workflow optimization, with zero runtime dependencies
 for its CLI and SDK.
 
-## Try it
+## Install the alpha
+
+Use Python 3.11 or newer. Install the wheel directly from GitHub and run the
+packaged demo. It uses synthetic data and runs offline.
+
+```sh
+python -m pip install "https://github.com/rudycelekli/distill-anything/releases/download/v0.5.0a1/distill_anything_workflows-0.5.0a1-py3-none-any.whl"
+distill-workflows demo --output-dir ./distill-demo
+```
+
+The demo reports outcomes for three workflows and compares the compiled
+candidate with the original and a direct Python implementation. Omit
+`--output-dir` to see the summary without saving evidence files. The
+[GitHub prerelease](https://github.com/rudycelekli/distill-anything/releases/tag/v0.5.0a1)
+also provides the source distribution and SHA-256 checksums.
+
+## Try it from a checkout
 
 Requires Python 3.11 or newer. Run from the repository root.
 
@@ -44,6 +60,7 @@ can pin and run an approved direct reference from the CLI.
 
 | Command | Purpose |
 | --- | --- |
+| `demo [--output-dir DIR]` | Run the packaged offline demonstration |
 | `trace WORKFLOW INPUT` | Capture a typed, digest-only execution receipt |
 | `compile WORKFLOW --trace TRACE` | Extract registered operations and apply deduplication and fusion |
 | `verify ARTIFACT --trace TRACE` | Replay compiler lineage and validate a supplied trace |
