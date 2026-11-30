@@ -3,12 +3,13 @@ import argparse
 import sys
 from dataclasses import asdict
 
-from .codec import Invalid, encode, load, write_new
-from .compiler import PASSES, compile_workflow, run
-from .economics import summarize
+from .codec import MAX_REPORT, Invalid, digest, encode, fields, load, write_new
+from .compiler import PASSES, compile_plan, compile_workflow
+from .economics import sensitivity, summarize
 from .evaluate import evaluate
 from .ir import parse
-from .runtime import capture, execute
+from .qualification import qualify
+from .runtime import capture, execute, run_workflow
 
 
 def _parser():
@@ -17,21 +18,33 @@ def _parser():
     for name, args, help_text in (
         ("trace", ("workflow", "input"), "capture a digest-only execution trace"),
         ("compile", ("workflow",), "compile a versioned workflow artifact"),
+        ("verify", ("artifact",), "verify artifact transformation lineage"),
+        ("digest", ("document",), "hash canonical JSON for an independently shared pin"),
         ("run", ("artifact", "input"), "execute a compiled workflow"),
         ("rollback", ("artifact", "input"), "execute the artifact's baseline"),
         ("evaluate", ("artifact", "suite"), "compare paired outcomes against supplied labels"),
         ("economics", ("ledger",), "summarize cost per independently accepted outcome"),
+        ("sensitivity", ("scenario",), "stress monthly savings and payback"),
+        ("qualify", ("report", "policy"), "apply a pinned qualification policy to paired evidence"),
     ):
         command = commands.add_parser(name, help=help_text)
         for arg in args:
             command.add_argument(arg, help="path to a JSON document")
         command.add_argument("-o", "--output", help="publish to a new JSON file")
-        if name in ("compile", "evaluate"):
+        if name in ("compile", "evaluate", "verify"):
             command.add_argument("--trace", help="path to matching trace JSON")
+        if name in ("run", "rollback", "verify"):
+            command.add_argument("--artifact-sha256", help="trusted expected artifact commitment")
+        if name == "qualify":
+            command.add_argument("--policy-sha256", required=True, help="reviewer-supplied policy commitment")
+            command.add_argument("--ledger", help="paired cost ledger JSON")
+            command.add_argument("--review", help="independent review JSON")
+            command.add_argument("--review-sha256", help="reviewer-supplied review commitment")
         if name == "compile":
             command.add_argument("--passes", choices=PASSES, nargs="*", default=PASSES)
         if name == "evaluate":
             command.add_argument("--repeats", type=int, default=7)
+            command.add_argument("--oracle", choices=("exact", "verify-anything"), default="exact")
     return parser
 
 
@@ -42,19 +55,41 @@ def _dispatch(args):
     if args.command == "compile":
         trace = load(args.trace) if args.trace else None
         return compile_workflow(parse(load(args.workflow)), trace, args.passes), 0
-    if args.command in ("run", "rollback"):
-        artifact, value = load(args.artifact), load(args.input)
-        if args.command == "rollback":
-            from .compiler import compile_plan
-            _, baseline = compile_plan(artifact)
-            outcome = execute(baseline, value)
-        else:
-            outcome = run(artifact, value)
+    if args.command == "digest":
+        return {"sha256": digest(load(args.document, limit=MAX_REPORT))}, 0
+    if args.command in ("run", "rollback", "verify"):
+        artifact = load(args.artifact)
+        trace = load(args.trace) if args.command == "verify" and args.trace else None
+        candidate, baseline = compile_plan(artifact, expected_sha256=args.artifact_sha256, trace=trace)
+        if args.command == "verify":
+            return {"status": "ok", "sha256": artifact["sha256"],
+                    "provided_trace_checked": trace is not None,
+                    "candidate_sha256": artifact["manifest"]["candidate_sha256"]}, 0
+        value = load(args.input)
+        outcome = (execute(baseline, value) if args.command == "rollback"
+                   else run_workflow(candidate, baseline, value))
         return asdict(outcome), (0 if outcome.status == "ok" else 3)
     if args.command == "evaluate":
         trace = load(args.trace) if args.trace else None
-        report = evaluate(load(args.artifact), load(args.suite), trace=trace, repeats=args.repeats)
+        oracle = None
+        if args.oracle == "verify-anything":
+            from .oracle import VerifyAnythingOracle
+            oracle = VerifyAnythingOracle()
+        report = evaluate(load(args.artifact), load(args.suite), trace=trace, repeats=args.repeats,
+                          oracle=oracle)
         return report, {"REJECT": 4, "INCONCLUSIVE": 3}[report["decision"]]
+    if args.command == "sensitivity":
+        scenario = load(args.scenario)
+        fields(scenario, "baseline candidate investment maintenance volume")
+        result = sensitivity(**scenario)
+        return result, {"PASS": 0, "FAIL": 4, "INCONCLUSIVE": 3}[result["decision"]]
+    if args.command == "qualify":
+        result = qualify(load(args.report, limit=MAX_REPORT), load(args.policy),
+                         policy_sha256=args.policy_sha256,
+                         ledger=load(args.ledger, limit=MAX_REPORT) if args.ledger else None,
+                         review=load(args.review) if args.review else None,
+                         review_sha256=args.review_sha256)
+        return result, {"ACCEPT": 0, "REJECT": 4, "INCONCLUSIVE": 3}[result["decision"]]
     return summarize(load(args.ledger)), 0
 
 

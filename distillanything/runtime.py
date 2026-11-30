@@ -30,18 +30,26 @@ def check_input(value):
     raise Invalid("input must be UTF-8 text within the byte budget")
 
 
+def _json_object(text):
+    value = decode(text)
+    if type(value) is not dict:
+        raise Invalid("JSON object required")
+    return value
+
+
+def _text_field(record, name):
+    value = record.get(name)
+    if type(value) is not str:
+        raise Invalid("required string field missing or invalid")
+    return value
+
+
 def _operate(node, values):
     value = values[node.args[0]]
     if node.op == "json_object":
-        decoded = decode(value)
-        if type(decoded) is not dict:
-            raise Invalid("JSON object required")
-        return decoded
+        return _json_object(value)
     if node.op == "text_field":
-        result = value.get(node.config[0])
-        if type(result) is not str:
-            raise Invalid("required string field missing or invalid")
-        return result
+        return _text_field(value, node.config[0])
     if node.op == "bundle":
         return {key: values[arg] for key, arg in zip(node.config, node.args, strict=True)}
     for step in node.config:
@@ -65,7 +73,7 @@ def execute(workflow, value, events=None):
         check_input(value)
         values = {"input": value}
         for node in workflow.nodes:
-            started = perf_counter_ns()
+            started = perf_counter_ns() if events is not None else 0
             result = _observed_call(node, values) if node.observed else _operate(node, values)
             if events is not None:
                 elapsed = perf_counter_ns() - started
@@ -97,5 +105,64 @@ def run_workflow(candidate, baseline, value):
     outcome = execute(candidate, value)
     if outcome.status == "ok" or candidate.fallback != "baseline_once":
         return outcome
-    result = execute(baseline, value)
-    return Outcome(result.status, result.value, result.reason, fallback=True)
+    return _as_fallback(execute(baseline, value))
+
+
+def _bind(node, indexes):
+    args = tuple(indexes[arg] for arg in node.args)
+    position = args[0]
+    if node.op == "json_object":
+        return lambda slots: _json_object(slots[position])
+    if node.op == "text_field":
+        key = node.config[0]
+        return lambda slots: _text_field(slots[position], key)
+    if node.op == "bundle":
+        pairs = tuple(zip(node.config, args, strict=True))
+        return lambda slots: {key: slots[index] for key, index in pairs}
+    steps = tuple(TEXT_STEPS[name] for name in node.config)
+
+    def apply(slots):
+        value = slots[position]
+        for step in steps:
+            value = step(value)
+        return value
+
+    return apply
+
+
+def prepare(workflow):
+    """Bind a validated pure workflow once for repeated inputs."""
+    if any(node.observed for node in workflow.nodes):
+        return lambda value: execute(workflow, value)
+    indexes = {"input": 0}
+    steps = []
+    for node in workflow.nodes:
+        steps.append(_bind(node, indexes))
+        indexes[node.id] = len(steps)
+    position = indexes[workflow.output]
+
+    def prepared(value):
+        try:
+            check_input(value)
+            slots = [value]
+            for step in steps:
+                slots.append(step(slots))
+            return Outcome("ok", slots[position])
+        except Invalid as exc:
+            return Outcome("inconclusive", reason=str(exc))
+
+    return prepared
+
+
+def _as_fallback(outcome):
+    return Outcome(outcome.status, outcome.value, outcome.reason, fallback=True)
+
+
+def with_fallback(candidate, baseline):
+    """Compose a pair of runners with a single fallback attempt."""
+    def run(value):
+        outcome = candidate(value)
+        if outcome.status == "ok":
+            return outcome
+        return _as_fallback(baseline(value))
+    return run

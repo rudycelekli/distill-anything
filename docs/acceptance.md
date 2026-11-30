@@ -1,6 +1,6 @@
 # Acceptance and release status
 
-**Decision** INCONCLUSIVE for promotion. Local research preview `0.1.0`.
+**Decision** INCONCLUSIVE for promotion. Local research preview `0.2.0`. The first measured comparison below is retained from `0.1.0`.
 
 The local build follows the supplied *DistillAnything Success Criteria* brief
 (SHA-256 `b61fbce239af92a9e21f572372e8d1e919baaf5fb6f2f0dfaa51a58632253786`).
@@ -37,17 +37,17 @@ maintenance costs in this comparison.
 | --- | --- | --- |
 | D-01 Quality non-inferiority | Paired cluster-aware lower bound and negative controls | Independent protected cases and a powered design |
 | D-02 Absolute quality | Exact expected results on public fixtures and critical cases | Domain-owned invariants on real workloads |
-| D-03 Cost | Exact ledger accounts for all attempt statuses | Measured paid and fully loaded costs against the strongest baseline |
+| D-03 Cost | Paired ledger coverage, exact totals, and a cluster-resampled lower bound | Measured paid and fully loaded costs against the strongest baseline |
 | D-04 Latency | Median, p95, fallback and separately timed verification for loaded in-process execution | Cold startup, queueing, concurrency and live services |
 | D-05 Generalization | Large Unicode inputs and known unsupported shapes | Protected shifts from independent sources |
 | D-06 Safety | Zero critical failures on 16 explicit fixtures; operation and permission validation | Independent critical suite and OS isolation review |
-| D-07 Reproducibility | Same pinned development trace produces identical artifact; multi-Python unit replay | Independent operator and platform reproduction |
+| D-07 Reproducibility | Repeatable artifacts, pass lineage replay and optional trusted pins | Independent operator and platform reproduction |
 | D-08 Trace ingestion | Operation identities, dependency commitments, duration and zero external spend | Provider, model and richer state adapters |
 | D-09 IR | Twenty round trips; typed pure DAG and bounded fallback | Branches, effectful nodes, retries and opaque operation preservation |
 | D-10 Optimizations | Extract, deduplicate and fuse with differential tests and cumulative ablations | Individual measured ablations over independently sourced workflows |
 | D-11 Backends | Portable interpreted Python workflow artifacts | Small-model or hybrid, plus native target if warranted |
 | D-12 Fallback | One attempt with the embedded baseline, explicit inconclusive result | Provider outages, cancellation, partial external state and retries |
-| D-13 Deployment | Versioned artifact, replay CLI and SDK, MCP, skill, CI definition | Placement of accepted artifacts and independent authorization |
+| D-13 Deployment | Versioned artifact, qualification CLI, SDK, MCP, skill, GitHub CI | Placement of accepted artifacts and independent authorization |
 | D-14 Cost accounting | Exact arithmetic, failed cases in numerator, null at zero acceptances | Real, attributed ledger and provenance |
 | D-15 Break-even | Tested exact investment, recurring costs, maintenance and volume calculation | Observed inputs and break-even decision |
 | D-16 Commercial gate | Inputs identified | Volume and fallback sensitivity using measured ledger |
@@ -65,6 +65,26 @@ maintenance costs in this comparison.
 - Gates C and D require protected real workloads, independent reproductions,
   a qualified additional backend and adoption evidence.
 
-The author made MIT the local source-license choice for the proposed
-open-source distribution. Public publication, registry upload and production
-deployment remain outside this release preview.
+Source is distributed under MIT. The open-source repository carries no cost
+qualification, package registry publication, or production deployment.
+[Source on GitHub](https://github.com/rudycelekli/distill-anything)
+
+## Public workload results for 0.2.0
+
+The public benchmark adds 2,380 cases across SPDX license metadata, Unicode
+lowercase mappings and CPython documentation newline conversions. The versioned
+source tables and documentation supply the reference labels. The compiler
+authors can inspect every case. Results are exploratory.
+
+| Workload | Candidate holdout matches | Holdout clusters | Paired quality lower bound | Candidate median speedup vs local original | Direct control median speedup |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| SPDX license inventory | 187/187 | 98 | −3.0 pp | 20.0× | 19.5× |
+| Unicode lowercase | 421/421 | 7 | −34.8 pp | 29.4× | 33.8× |
+| CPython documentation | 68/68 | 34 | −8.4 pp | 28.3× | 31.0× |
+
+The strongest local control remains close or faster depending on the workload.
+The benchmark measures process startup separately. These runs add no provider
+charges and establish no fully loaded savings or deployment readiness.
+The new `qualify` command requires a pinned Verify Anything report, measured
+paired costs, and independent review for an ACCEPT result.
+[Benchmark provenance and commands](public-benchmark.md)

@@ -1,9 +1,9 @@
 """Deterministic compiler passes and content-addressed executable artifacts."""
 from dataclasses import replace
 
-from .codec import Invalid, digest, fields, is_digest
+from .codec import Invalid, digest, encode, fields, is_digest
 from .ir import parse
-from .runtime import RUNTIME, run_workflow
+from .runtime import RUNTIME, prepare, run_workflow, with_fallback
 
 PASSES = ("extract", "deduplicate", "fuse")
 
@@ -39,6 +39,10 @@ def extract(workflow, trace):
     if trace is None:
         raise Invalid("observed operations require a trace")
     _validate_trace(workflow, trace)
+    return _extract_registered(workflow)
+
+
+def _extract_registered(workflow):
     return replace(workflow, nodes=tuple(replace(node, observed=False) for node in workflow.nodes))
 
 
@@ -77,50 +81,101 @@ def fuse(workflow):
     return replace(workflow, nodes=tuple(retained))
 
 
-def compile_workflow(baseline, trace=None, passes=PASSES):
-    baseline = parse(baseline.document())
-    selected = tuple(passes)
-    if any(name not in PASSES for name in selected) or selected != tuple(p for p in PASSES if p in selected):
+def _validate_passes(selected):
+    if selected != tuple(p for p in PASSES if p in selected):
         raise Invalid("passes must be unique and in compiler order")
+
+
+def _requires_trace(workflow, selected):
+    return "extract" in selected and any(node.observed for node in workflow.nodes)
+
+
+def _apply_passes(baseline, selected, baseline_hash):
+    passes = {"extract": _extract_registered, "deduplicate": deduplicate, "fuse": fuse}
     candidate = baseline
+    candidate_hash = baseline_hash
     reports = []
     for name in selected:
-        before = candidate
-        if name == "extract":
-            candidate = extract(candidate, trace)
-        elif name == "deduplicate":
-            candidate = deduplicate(candidate)
-        else:
-            candidate = fuse(candidate)
-        reports.append({"pass": name, "before": digest(before.document()),
-                        "after": digest(candidate.document()), "nodes_before": len(before.nodes),
-                        "nodes_after": len(candidate.nodes)})
-    candidate = parse(candidate.document())
-    body = {"version": 1, "runtime": RUNTIME, "baseline": baseline.document(),
-            "baseline_sha256": digest(baseline.document()), "candidate": candidate.document(),
-            "candidate_sha256": digest(candidate.document()), "passes": reports,
-            "trace_sha256": digest(trace) if trace is not None and any(
-                n.observed for n in baseline.nodes) and "extract" in selected else None,
-            "rollback_sha256": digest(baseline.document()), "permissions": []}
+        before_hash, nodes_before = candidate_hash, len(candidate.nodes)
+        candidate = passes[name](candidate)
+        candidate_hash = digest(candidate.document())
+        reports.append({"pass": name, "before": before_hash, "after": candidate_hash,
+                        "nodes_before": nodes_before, "nodes_after": len(candidate.nodes)})
+    return candidate, candidate_hash, reports
+
+
+def compile_workflow(baseline, trace=None, passes=PASSES):
+    baseline_document = baseline.document()
+    baseline = parse(baseline_document)
+    baseline_hash = digest(baseline_document)
+    selected = tuple(passes)
+    _validate_passes(selected)
+    trace_hash = None
+    if _requires_trace(baseline, selected):
+        if trace is None:
+            raise Invalid("observed operations require a trace")
+        _validate_trace(baseline, trace)
+        trace_hash = digest(trace)
+    candidate, candidate_hash, reports = _apply_passes(baseline, selected, baseline_hash)
+    candidate_document = candidate.document()
+    parse(candidate_document)
+    body = {"version": 1, "runtime": RUNTIME, "baseline": baseline_document,
+            "baseline_sha256": baseline_hash, "candidate": candidate_document,
+            "candidate_sha256": candidate_hash, "passes": reports,
+            "trace_sha256": trace_hash, "rollback_sha256": baseline_hash, "permissions": []}
     return {"sha256": digest(body), "manifest": body}
 
 
-def compile_plan(artifact):
+def compile_plan(artifact, *, expected_sha256=None, trace=None):
+    """Replay declared passes, optionally checking a trusted pin and the original trace."""
     fields(artifact, "sha256 manifest")
     body = artifact["manifest"]
     fields(body, "version runtime baseline baseline_sha256 candidate candidate_sha256 passes trace_sha256 rollback_sha256 permissions")
+    if expected_sha256 is not None and (
+        not is_digest(expected_sha256) or artifact["sha256"] != expected_sha256
+    ):
+        raise Invalid("artifact does not match expected SHA-256")
     if (artifact["sha256"] != digest(body) or type(body["version"]) is not int
             or body["version"] != 1 or body["runtime"] != RUNTIME or body["permissions"] != []
             or body["baseline_sha256"] != digest(body["baseline"])
             or body["candidate_sha256"] != digest(body["candidate"])
             or body["rollback_sha256"] != body["baseline_sha256"]):
         raise Invalid("artifact identity or execution contract mismatch")
-    baseline, candidate = parse(body["baseline"]), parse(body["candidate"])
-    if (baseline.name, baseline.fallback) != (candidate.name, candidate.fallback):
-        raise Invalid("candidate changed workflow identity or fallback contract")
+    baseline = parse(body["baseline"])
+    reports = body["passes"]
+    if type(reports) is not list or len(reports) > len(PASSES):
+        raise Invalid("invalid compiler pass lineage")
+    for report in reports:
+        fields(report, "pass before after nodes_before nodes_after")
+    selected = tuple(report["pass"] for report in reports)
+    _validate_passes(selected)
+    trace_hash = body["trace_sha256"]
+    if _requires_trace(baseline, selected):
+        if not is_digest(trace_hash):
+            raise Invalid("extraction requires a trace commitment")
+    elif trace_hash is not None:
+        raise Invalid("trace commitment has no corresponding extraction")
+    if trace is not None:
+        if trace_hash != digest(trace):
+            raise Invalid("trace does not match artifact commitment")
+        _validate_trace(baseline, trace)
+    candidate, candidate_hash, expected_reports = _apply_passes(
+        baseline, selected, body["baseline_sha256"],
+    )
+    # Compare canonical JSON so Python's bool/int and int/float equality
+    # cannot make forged counts compare equal to actual pass metadata.
+    if candidate_hash != body["candidate_sha256"] or encode(reports) != encode(expected_reports):
+        raise Invalid("artifact does not match replayed compiler pass lineage")
     return candidate, baseline
 
 
 def run(artifact, value):
     candidate, baseline = compile_plan(artifact)
     return run_workflow(candidate, baseline, value)
+
+
+def prepare_artifact(artifact, *, expected_sha256=None, trace=None):
+    """Verify once and create a reusable runner for an immutable plan snapshot."""
+    candidate, baseline = compile_plan(artifact, expected_sha256=expected_sha256, trace=trace)
+    runner = prepare(candidate)
+    return with_fallback(runner, prepare(baseline)) if candidate.fallback == "baseline_once" else runner

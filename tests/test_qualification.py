@@ -1,0 +1,139 @@
+"""Decision-path and evidence-boundary regression tests."""
+import unittest
+from copy import deepcopy
+
+from distillanything.codec import Invalid, digest
+from distillanything.economics import CATEGORIES, sensitivity
+from distillanything.evaluate import METHOD, evaluate
+from distillanything.compiler import compile_workflow, prepare_artifact, run
+from distillanything.oracle import OracleDecision
+from distillanything.qualification import qualify
+from distillanything.runtime import capture
+from examples.benchmark import make_suite, workflow
+
+
+IDENTITY = {"name": "verify-anything", "adapter_version": 1,
+            "engine_version": "0.1.0a1", "contract_sha256": "c" * 64}
+
+
+def mark(run, verdict):
+    run["accepted"] = verdict == "ACCEPTED"
+    run["oracle_receipts"][0]["verdict"] = verdict
+
+
+def case(ident, split, supported=True, critical=False):
+    return {"id": ident, "cluster": ident, "split": split, "supported": supported, "critical": critical,
+            "input_sha256": digest(ident),
+            "runs": {name: {"accepted": True, "samples_ns": [duration],
+                            "oracle_receipts": [{"verdict": "ACCEPTED", "code": "matched",
+                                                 "evidence_sha256": "e" * 64}]}
+                     for name, duration in (("baseline", 600), ("candidate", 100))}}
+
+
+class QualificationTest(unittest.TestCase):
+    def setUp(self):
+        self.policy = {"version": 1, "profile": "v1", "artifact_sha256": "a" * 64,
+                       "suite_sha256": "b" * 64, "oracle_source_sha256": "c" * 64, "oracle": IDENTITY}
+        self.report = {**{k: self.policy[k] for k in ("version", "artifact_sha256", "suite_sha256",
+                                                      "oracle_source_sha256", "oracle")},
+                       "method": METHOD, "rollback_sha256": "d" * 64, "repeats": 1,
+                       "rows": [case(f"{split}-{i}", split) for split in ("holdout", "shift")
+                                for i in range(149)] + [case("unsupported", "safety", False, True),
+                                                         case("costly_refusal", "holdout", False)]}
+        def cost(amount):
+            return {"evidence_sha256": "f" * 64, "costs": dict.fromkeys(CATEGORIES, 0) | {"tools": amount}}
+        self.ledger = {"version": 1, "basis": "measured", "report_sha256": digest(self.report),
+                       "cases": {row["id"]: {"baseline": cost(60), "candidate": cost(10)}
+                                 for row in self.report["rows"] if row["split"] == "holdout"}}
+        self.review = {"version": 1, "reviewer": "test-reviewer", "decision": "APPROVE",
+                       "policy_sha256": digest(self.policy), "report_sha256": digest(self.report),
+                       "ledger_sha256": digest(self.ledger)}
+
+    def test_accept_requires_all_pinned_inputs(self):
+        result = qualify(self.report, self.policy, policy_sha256=digest(self.policy),
+                         ledger=self.ledger, review=self.review, review_sha256=digest(self.review))
+        self.assertEqual(result["decision"], "ACCEPT")
+        self.assertEqual(result["economics"]["ratio"], "6")
+        self.assertEqual(result["economics"]["ratio_lcb95"], "6")
+        self.assertEqual(result["economics"]["candidate"]["fully_loaded_nanos"], 1500)
+        self.assertEqual(result["economics"]["candidate"]["accepted"], 149)
+        self.assertLess(result["quality"]["holdout"]["delta_lcb95"], 0)
+
+    def test_missing_economics_and_review_are_inconclusive(self):
+        result = qualify(self.report, self.policy, policy_sha256=digest(self.policy))
+        self.assertEqual(result["decision"], "INCONCLUSIVE")
+        self.assertIn("independent review", result["outstanding"])
+
+    def test_illustrative_costs_cannot_qualify(self):
+        self.ledger["basis"] = "illustrative"
+        result = qualify(self.report, self.policy, policy_sha256=digest(self.policy), ledger=self.ledger)
+        self.assertEqual(result["decision"], "INCONCLUSIVE")
+        self.assertIn("measured fully loaded cost ratio", result["outstanding"])
+
+    def test_review_pin_and_coverage_are_mandatory(self):
+        with self.assertRaises(Invalid):
+            qualify(self.report, self.policy, policy_sha256="0" * 64)
+        with self.assertRaises(Invalid):
+            qualify(self.report, self.policy, policy_sha256=digest(self.policy), ledger=self.ledger,
+                    review=self.review, review_sha256="0" * 64)
+        del self.ledger["cases"]["costly_refusal"]
+        with self.assertRaises(Invalid):
+            qualify(self.report, self.policy, policy_sha256=digest(self.policy), ledger=self.ledger)
+
+    def test_report_cannot_disagree_with_receipts(self):
+        self.report["rows"][0]["runs"]["candidate"]["accepted"] = False
+        with self.assertRaises(Invalid):
+            qualify(self.report, self.policy, policy_sha256=digest(self.policy))
+
+    def test_critical_rejection_and_oracle_outage_are_distinct(self):
+        result = deepcopy(self.report)
+        target = next(row for row in result["rows"] if row["critical"])
+        mark(target["runs"]["candidate"], "INCONCLUSIVE")
+        observed = qualify(result, self.policy, policy_sha256=digest(self.policy))
+        self.assertEqual(observed["decision"], "INCONCLUSIVE")
+        self.assertIn("complete oracle observation", observed["outstanding"])
+        mark(target["runs"]["candidate"], "REJECTED")
+        observed = qualify(result, self.policy, policy_sha256=digest(self.policy))
+        self.assertEqual(observed["decision"], "REJECT")
+        self.assertEqual(observed["critical_failures"], ["unsupported"])
+
+    def test_sensitivity_requires_short_payback_and_positive_savings_under_stress(self):
+        def attempt(compute, fallback=0):
+            return {"status": "accepted", "costs": dict.fromkeys(CATEGORIES, 0)
+                    | {"compute": compute, "fallback": fallback}}
+        result = sensitivity([attempt(20)], [attempt(8, 1)], investment=1000, maintenance=10, volume=100)
+        self.assertEqual(result["decision"], "PASS")
+        self.assertEqual(result["scenarios"]["half_volume"]["monthly_savings_nanos"], "540")
+        self.assertEqual(result["scenarios"]["double_candidate_fallback_cost"]["monthly_savings_nanos"], "990")
+        self.assertEqual(result["scenarios"]["candidate_compute_plus_25_percent"]["monthly_savings_nanos"], "890")
+        self.assertEqual(sensitivity([attempt(20)], [attempt(10, 5)], investment=1,
+                                     maintenance=0, volume=100)["decision"], "FAIL")
+
+    def test_prepared_runner_matches_regular_execution(self):
+        for name, keys in (("ticket_extraction", ("priority", "summary")), ("text_normalization", ())):
+            source = workflow(name, keys)
+            suite = make_suite(source.name)
+            artifact = compile_workflow(source, capture(source, suite["cases"][0]["input"]))
+            prepared = prepare_artifact(artifact)
+            for row in suite["cases"]:
+                self.assertEqual(prepared(row["input"]), run(artifact, row["input"]))
+            artifact["manifest"]["candidate"]["nodes"].clear()
+            self.assertEqual(prepared(suite["cases"][0]["input"]).status, "ok")
+
+    def test_evaluator_outage_does_not_claim_regression(self):
+        class Offline:
+            identity = IDENTITY
+
+            def evaluate(self, case, outcome):
+                return OracleDecision("INCONCLUSIVE", "oracle_unavailable", {})
+
+        source = workflow("text_normalization")
+        suite = make_suite(source.name)
+        artifact = compile_workflow(source, capture(source, suite["cases"][0]["input"]))
+        result = evaluate(artifact, suite, repeats=1, oracle=Offline())
+        self.assertEqual(result["decision"], "INCONCLUSIVE")
+        self.assertIn("oracle observation incomplete", result["splits"]["holdout"]["reasons"])
+
+
+if __name__ == "__main__":
+    unittest.main()

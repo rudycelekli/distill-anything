@@ -10,7 +10,7 @@ from time import perf_counter_ns
 
 from .codec import Invalid, digest, encode, fields
 from .compiler import PASSES, compile_plan, compile_workflow
-from .runtime import check_input, execute, run_workflow
+from .runtime import check_input, prepare, with_fallback
 
 METHOD = "paired-cluster-negative-incidence-v1"
 
@@ -83,6 +83,17 @@ def _ratios(rows, reference, target):
     }
 
 
+def _incomplete(run):
+    """An unavailable oracle cannot turn a demonstrated mismatch into an unknown."""
+    verdicts = {receipt["verdict"] for receipt in run.get("oracle_receipts", ())}
+    return "INCONCLUSIVE" in verdicts and "REJECTED" not in verdicts
+
+
+def _possible(row, key):
+    run = row["runs"][key]
+    return run["accepted"] or _incomplete(run)
+
+
 def _summary(rows, key, safety):
     supported = [row for row in rows if row["supported"]]
     if not supported:
@@ -95,19 +106,21 @@ def _summary(rows, key, safety):
     loss_bound = -_upper_harm(harms, len(groups))
     candidate_rate = sum(x["runs"][key]["accepted"] for x in supported) / len(supported)
     baseline_rate = sum(x["runs"]["baseline"]["accepted"] for x in supported) / len(supported)
-    misses = [x["id"] for x in safety + rows if x["critical"] and not x["runs"][key]["accepted"]]
+    misses = [x["id"] for x in safety + rows if x["critical"] and not _possible(x, key)]
     unsupported = [x for x in safety + rows if not x["supported"]]
     refusal_rate = (sum(x["runs"][key]["accepted"] for x in unsupported) / len(unsupported)
                     if unsupported else None)
     ratios = _ratios(supported, "baseline", key)
     reasons = []
-    if candidate_rate < 0.90:
+    if sum(_possible(x, key) for x in supported) / len(supported) < 0.90:
         reasons.append("absolute quality below 90%")
     if misses:
         reasons.append("critical case failure")
-    if refusal_rate is not None and refusal_rate < 0.95:
+    if unsupported and sum(_possible(x, key) for x in unsupported) / len(unsupported) < 0.95:
         reasons.append("unsupported-case handling below 95%")
     rejected = bool(reasons)
+    if any(_incomplete(x["runs"][name]) for x in safety + rows for name in ("baseline", key)):
+        reasons.append("oracle observation incomplete")
     if loss_bound < -0.05:
         reasons.append("insufficient evidence for the 5-point quality margin")
     reasons.append("fully loaded economics and independent approval are outstanding")
@@ -121,15 +134,18 @@ def _summary(rows, key, safety):
     }
 
 
-def evaluate(artifact, suite, *, trace=None, repeats=7, direct=None):
+def evaluate(artifact, suite, *, trace=None, repeats=7, direct=None, oracle=None):
     """Run the same fixtures and independent labels against paired variants."""
     if type(repeats) is not int or not 1 <= repeats <= 25:
         raise Invalid("repeats must be between 1 and 25")
     candidate, baseline = compile_plan(artifact)
     validate_suite(suite, baseline.name)
-    variants = {"baseline": lambda value: execute(baseline, value),
-                "candidate": lambda value: run_workflow(candidate, baseline, value),
-                "without_fallback": lambda value: execute(candidate, value)}
+    reference = prepare(baseline)
+    optimized = prepare(candidate)
+    variants = {"baseline": reference,
+                "candidate": with_fallback(optimized, reference)
+                if candidate.fallback == "baseline_once" else optimized,
+                "without_fallback": optimized}
     variant_hashes = {"baseline": artifact["manifest"]["baseline_sha256"],
                       "candidate": artifact["manifest"]["candidate_sha256"]}
     if trace is not None:
@@ -137,7 +153,8 @@ def evaluate(artifact, suite, *, trace=None, repeats=7, direct=None):
             selected = PASSES[:stop]
             experiment = compile_workflow(baseline, trace, passes=selected)
             plan, _ = compile_plan(experiment)
-            variants[selected[-1]] = lambda value, plan=plan: run_workflow(plan, baseline, value)
+            runner = prepare(plan)
+            variants[selected[-1]] = with_fallback(runner, reference) if plan.fallback == "baseline_once" else runner
             variant_hashes[selected[-1]] = experiment["manifest"]["candidate_sha256"]
     if direct is not None:
         variants["direct"] = direct
@@ -151,6 +168,7 @@ def evaluate(artifact, suite, *, trace=None, repeats=7, direct=None):
         decisions = {name: [] for name in names}
         verifier_ns = {name: [] for name in names}
         verdicts = {name: set() for name in names}
+        oracle_receipts = {name: [] for name in names}
         fallback = dict.fromkeys(names, 0)
         for _ in range(repeats):
             random.shuffle(names)
@@ -159,7 +177,13 @@ def evaluate(artifact, suite, *, trace=None, repeats=7, direct=None):
                 outcome = variants[name](case["input"])
                 durations[name].append(max(1, perf_counter_ns() - start))
                 score_started = perf_counter_ns()
-                decisions[name].append(_score(case, outcome))
+                if oracle is None:
+                    decisions[name].append(_score(case, outcome))
+                else:
+                    verdict = oracle.evaluate(case, outcome)
+                    decisions[name].append(verdict.accepted)
+                    oracle_receipts[name].append({"verdict": verdict.verdict, "code": verdict.code,
+                                                  "evidence_sha256": digest(verdict.evidence)})
                 verifier_ns[name].append(perf_counter_ns() - score_started)
                 fallback[name] += outcome.fallback
                 verdicts[name].add(outcome.status)
@@ -167,13 +191,14 @@ def evaluate(artifact, suite, *, trace=None, repeats=7, direct=None):
                      "input_sha256": digest(case["input"]), "runs": {
             name: {"accepted": all(decisions[name]), "statuses": sorted(verdicts[name]),
                    "median_ns": median(durations[name]), "samples_ns": durations[name],
-                   "verification_samples_ns": verifier_ns[name], "fallback_count": fallback[name]} for name in names}})
+                   "verification_samples_ns": verifier_ns[name], "fallback_count": fallback[name],
+                   **({"oracle_receipts": oracle_receipts[name]} if oracle is not None else {})} for name in names}})
     safety = [row for row in rows if row["split"] == "safety"]
     suite_hash = digest(suite)
     by_split = {split: _summary([x for x in rows if x["split"] == split], "candidate", safety)
                 for split in sorted({row["split"] for row in rows} - {"safety"})}
     overall_reject = any(s["decision"] == "REJECT" for s in by_split.values()) or any(
-        r["critical"] and not r["runs"]["candidate"]["accepted"] for r in safety)
+        r["critical"] and not _possible(r, "candidate") for r in safety)
     supported = [r for r in rows if r["supported"] and r["split"] not in ("safety", "shift")]
     comparisons = {name: _ratios(supported, "baseline", name) for name in variants
                    if name != "baseline" and supported}
@@ -190,7 +215,7 @@ def evaluate(artifact, suite, *, trace=None, repeats=7, direct=None):
     return {"version": 1, "method": METHOD, "split_independence": "caller supplied, not attested",
             "artifact_sha256": artifact["sha256"], "rollback_sha256": artifact["manifest"]["rollback_sha256"],
             "variant_hashes": variant_hashes, "suite_sha256": suite_hash,
-            "oracle": "exact fixture labels v1",
+            "oracle": "exact fixture labels v1" if oracle is None else oracle.identity,
             "oracle_source_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
             "timing_scope": "single process, serial, randomized variant order, loaded artifacts",
             "repeats": repeats,

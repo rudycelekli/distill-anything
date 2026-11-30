@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 MAX_DOCUMENT = 2_000_000
+MAX_REPORT = 64_000_000
 MAX_INPUT = 65_536
 
 
@@ -59,10 +60,10 @@ def decode(raw, *, max_depth=64):
         raise Invalid("invalid JSON") from exc
 
 
-def load(path):
+def load(path, *, limit=MAX_DOCUMENT):
     with Path(path).open("rb") as stream:
-        raw = stream.read(MAX_DOCUMENT + 1)
-    if len(raw) > MAX_DOCUMENT:
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
         raise Invalid("document exceeds byte limit")
     return decode(raw)
 

@@ -34,10 +34,14 @@ controlled holdout, independent verification, and measured fully loaded costs.
 | --- | --- |
 | `trace WORKFLOW INPUT` | Capture a typed, digest-only execution receipt |
 | `compile WORKFLOW --trace TRACE` | Extract registered operations and apply deduplication and fusion |
+| `verify ARTIFACT --trace TRACE` | Replay compiler lineage and validate a supplied trace |
+| `digest FILE` | Create a canonical JSON commitment |
 | `run ARTIFACT INPUT` | Execute a content-addressed workflow artifact |
 | `rollback ARTIFACT INPUT` | Execute the original workflow from the manifest |
 | `evaluate ARTIFACT SUITE --trace TRACE` | Run paired evaluation on supplied labels |
 | `economics LEDGER` | Include costs of accepted, rejected, and inconclusive attempts |
+| `sensitivity SCENARIO` | Stress monthly savings and payback |
+| `qualify REPORT POLICY --policy-sha256 SHA` | Apply pinned acceptance thresholds and review |
 
 Add `-o PATH` to persist JSON to a new file. Input documents contain one JSON
 string, including JSON-in-text for structured data workflows. Exit codes are
@@ -56,6 +60,9 @@ python -m examples.benchmark artifacts/reproduction
 ```
 
 - [Architecture and contracts](docs/architecture.md)
+- [Public workload benchmark](docs/public-benchmark.md)
+- [Qualification and economics](docs/qualification.md)
+- [Verify Anything integration](docs/oracle.md)
 - [Upstream research](docs/upstream-research.md)
 - [Acceptance and release status](docs/acceptance.md)
 - [Contributing](CONTRIBUTING.md)

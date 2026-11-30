@@ -113,3 +113,21 @@ are authored alongside the demo. Operator-controlled labels, isolation,
 authorization, and signed review attestations are needed for a promotion.
 The preview's evaluator can return REJECT or INCONCLUSIVE. It includes zero
 deployment operations, credentials, shell execution, or model calls.
+
+## Prepared execution and qualification
+
+Use `prepare_artifact` to verify and snapshot the manifest once before a batch
+of inputs. Pure nodes bind to precomputed slots and registered functions.
+Trace capture preserves its node-at-a-time observation contract. Prepared
+execution still checks each input and runs mandatory checks in order.
+
+Artifact validation replays compiler passes and compares the resulting
+candidate commitment and lineage. With a supplied trace, it also verifies
+that trace against the source workflow and artifact commitment. This verifies
+internal consistency. Establish origin through a trusted expected hash.
+
+The optional Verify Anything adapter records per-repeat evidence commitments.
+The separate qualification command applies pinned policies, economic ledger
+coverage, conservative paired quality bounds and independent review checks.
+The workflow itself has no access to these inputs. See
+[qualification](qualification.md) and [oracle integration](oracle.md).
