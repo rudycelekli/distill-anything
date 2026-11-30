@@ -88,3 +88,13 @@ charges and establish no fully loaded savings or deployment readiness.
 The new `qualify` command requires a pinned Verify Anything report, measured
 paired costs, and independent review for an ACCEPT result.
 [Benchmark provenance and commands](public-benchmark.md)
+
+## Externally sampled NFC holdout
+
+An externally published beacon selected 512 Unicode NFC conformance groups
+plus 128 disjoint shift groups after the candidate and comparison protocol
+were committed. Both arms matched all expected labels. Direct CPython ran
+faster and had lower prorated execution plus verification cost. Keep the direct
+implementation for this workload. A protected reviewer-controlled holdout,
+independent sign-off, and a fully loaded cost ledger remain outstanding.
+[Evidence and limits](unicode-nfc-holdout.md)

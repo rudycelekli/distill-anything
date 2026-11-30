@@ -62,6 +62,7 @@ python -m examples.benchmark artifacts/reproduction
 ```
 
 - [Architecture and contracts](docs/architecture.md)
+- [Externally sampled NFC holdout and direct baseline comparison](docs/unicode-nfc-holdout.md)
 - [Public workload benchmark](docs/public-benchmark.md)
 - [Independent reviewer and holdout custody](docs/holdout-custody.md)
 - [Measuring fully loaded costs](docs/cost-measurement.md)
