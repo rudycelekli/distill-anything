@@ -1,0 +1,61 @@
+# Distill Anything
+
+Compile a bounded workflow, run it against the original on the same inputs, and
+measure cost per accepted outcome. Distill Anything is a local Python research
+prototype for deterministic workflow optimization, with zero runtime dependencies
+for its CLI and SDK.
+
+## Try it
+
+Requires Python 3.11 or newer. Run from the repository root.
+
+```sh
+python -m examples.benchmark artifacts/demo
+cd artifacts/demo/ticket_extraction
+distill run artifact.json input.json
+```
+
+Install the `distill` command from the repository with `python -m pip install .`
+or invoke `python -m distillanything` from the repository root.
+
+The benchmark measures three synthetic families: ticket extraction, analysis
+of supplied repository inventory records, and in-memory text normalization.
+Each has an original interpreted workflow, a compiled candidate, two
+intermediate ablations, a no-fallback variant, and a direct implementation.
+Raw per-case timings and verdicts are retained. The direct implementation is
+an important control for deciding whether the compiler is worth using.
+Fixture suite results are exploratory. Promotion requires a separately
+controlled holdout, independent verification, and measured fully loaded costs.
+
+## Interfaces
+
+| Command | Purpose |
+| --- | --- |
+| `trace WORKFLOW INPUT` | Capture a typed, digest-only execution receipt |
+| `compile WORKFLOW --trace TRACE` | Extract registered operations and apply deduplication and fusion |
+| `run ARTIFACT INPUT` | Execute a content-addressed workflow artifact |
+| `rollback ARTIFACT INPUT` | Execute the original workflow from the manifest |
+| `evaluate ARTIFACT SUITE --trace TRACE` | Run paired evaluation on supplied labels |
+| `economics LEDGER` | Include costs of accepted, rejected, and inconclusive attempts |
+
+Add `-o PATH` to persist JSON to a new file. Input documents contain one JSON
+string, including JSON-in-text for structured data workflows. Exit codes are
+`0` for successful commands, `2` for request/IO errors, `3` for inconclusive
+execution or evaluation, and `4` for rejected evaluation.
+
+`python -m pip install '.[mcp]'` enables the optional stdio server at
+`python -m distillanything.mcp_server`. Tools accept in-memory inputs only.
+Use the same Python interpreter for installation and server launch.
+
+## Development
+
+```sh
+python -m unittest discover -s tests -v
+python -m examples.benchmark artifacts/reproduction
+```
+
+- [Architecture and contracts](docs/architecture.md)
+- [Upstream research](docs/upstream-research.md)
+- [Acceptance and release status](docs/acceptance.md)
+- [Contributing](CONTRIBUTING.md)
+- [MIT license](LICENSE)

@@ -1,0 +1,26 @@
+---
+name: distill-anything
+description: Compile a bounded pure-data workflow and validate it against paired independent labels with Distill Anything.
+---
+
+# Distill Anything
+
+Run `python -m distillanything --help`. Read the workflow contract in
+[docs/architecture.md](docs/architecture.md) before authoring a workflow.
+
+1. Define allowed inputs, mandatory invariants, unsupported cases and a
+   customer-owned label set. Freeze cases and evaluator versions before
+   optimizing. Use only authorized values during capture.
+2. Capture a development input with `distill trace WORKFLOW INPUT -o TRACE`.
+   Input files contain a JSON string. The trace stores hashes, including
+   hashes that may identify low-entropy values.
+3. Compile with `distill compile WORKFLOW --trace TRACE -o ARTIFACT`.
+   Keep the manifest and original workflow for rollback.
+4. Run `distill evaluate ARTIFACT SUITE --trace TRACE -o REPORT`. Exit codes 3
+   and 4 signal inconclusive and rejected evidence. Seek independent review
+   and cost records before accepting an artifact.
+5. Run immutable artifacts locally with `distill run ARTIFACT INPUT`.
+   Use `distill rollback ARTIFACT INPUT` to execute the original workflow.
+
+The stdio MCP server exposes in-memory validation and replay. The CLI exposes
+capture, compile, evaluate and ledger accounting.

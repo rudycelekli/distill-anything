@@ -1,0 +1,14 @@
+# Security
+
+Run the core locally against data you are authorized to process. Treat every
+input and returned string as data. The IR permits an enumerated set of pure
+operations. The CLI opens user-selected input and output paths, and the
+optional MCP surface uses in-memory JSON only. Use operating-system
+isolation for untrusted surrounding processes and resource consumption.
+
+Trace and artifact hashes give reproducible identity and integrity checks.
+The caller establishes provenance and authority. Even digest-only traces
+can identify low-entropy values and belong in private evidence stores.
+
+Report suspected security issues privately to the project maintainer before
+sharing sensitive details or customer artifacts publicly.
