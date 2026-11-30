@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "name": "ticket_priority",
+  "permissions": [],
+  "fallback": "baseline_once",
+  "nodes": [
+    {"id": "parsed", "op": "json_object", "args": ["input"], "config": [], "observed": true},
+    {"id": "raw_priority", "op": "text_field", "args": ["parsed"], "config": ["priority"], "observed": false},
+    {"id": "trimmed", "op": "string_steps", "args": ["raw_priority"], "config": ["strip"], "observed": false},
+    {"id": "priority", "op": "string_steps", "args": ["trimmed"], "config": ["lower"], "observed": false}
+  ],
+  "output": "priority"
+}

@@ -1,0 +1,48 @@
+# Authoring a workflow
+
+A Distill workflow is a JSON document for a typed, ordered graph. Nodes
+receive earlier results and each node executes in declaration order.
+Start with the [ticket priority example](../examples/workflows/ticket.workflow.json).
+
+## Validate in an editor
+
+Use the [workflow v1 schema](../schemas/workflow-v1.schema.json) to validate
+document shape and get operation suggestions. If your editor supports file
+associations, associate the schema with `*.workflow.json`. You can also save
+it from the installed CLI.
+
+```sh
+distill-workflows schema -o workflow-v1.schema.json
+```
+
+The [JSON Schema draft 2020-12 format](https://json-schema.org/draft/2020-12)
+describes valid fields and array shapes. The Distill validator additionally
+checks backward references, type compatibility, and bundle arity.
+Validation errors name the failing field using a JSON Pointer, such as
+`/nodes/2/args/0`.
+
+## Inspect and replay
+
+From a checkout, these commands inspect an example, capture its development
+trace, and run the compiled version. Each output command needs a new file.
+
+```sh
+distill-workflows inspect examples/workflows/ticket.workflow.json
+distill-workflows trace examples/workflows/ticket.workflow.json \
+  examples/workflows/ticket.input.json -o ticket.trace.json
+distill-workflows inspect examples/workflows/ticket.workflow.json --trace ticket.trace.json
+distill-workflows compile examples/workflows/ticket.workflow.json \
+  --trace ticket.trace.json -o ticket.artifact.json
+distill-workflows run ticket.artifact.json examples/workflows/ticket.input.json
+```
+
+Inspection reports input and output types, dependencies, and the transformations
+eligible under the supplied evidence. `trace_status: "required"` means at
+least one node needs a matching successful trace for extraction. In that case,
+the output includes a clearly marked hypothetical plan, separate from the
+plan the compiler can apply without extraction. A provided trace is checked
+against the declared graph and its operation and result commitments.
+
+`on_output_path` describes data dependence. Nodes outside that path can still
+enforce checks and fail. Inspection executes no nodes and emits no artifact.
+Performance and acceptance depend on measured paired outcomes.

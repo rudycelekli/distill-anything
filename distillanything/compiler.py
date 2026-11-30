@@ -2,7 +2,7 @@
 from dataclasses import replace
 
 from .codec import Invalid, digest, encode, fields, is_digest
-from .ir import parse
+from .ir import MAX_STEPS, OPS, parse
 from .runtime import RUNTIME, prepare, run_workflow, with_fallback
 
 PASSES = ("extract", "deduplicate", "fuse")
@@ -74,7 +74,7 @@ def fuse(workflow):
         prev = retained[-1] if retained else None
         if (prev and node.op == prev.op == "string_steps" and not (prev.observed or node.observed)
                 and node.args == (prev.id,) and consumers[prev.id] == 1
-                and len(prev.config) + len(node.config) <= 16):
+                and len(prev.config) + len(node.config) <= MAX_STEPS):
             retained[-1] = replace(node, args=prev.args, config=prev.config + node.config)
         else:
             retained.append(node)
@@ -102,6 +102,39 @@ def _apply_passes(baseline, selected, baseline_hash):
         reports.append({"pass": name, "before": before_hash, "after": candidate_hash,
                         "nodes_before": nodes_before, "nodes_after": len(candidate.nodes)})
     return candidate, candidate_hash, reports
+
+
+def inspect_workflow(workflow, trace=None):
+    """Report typed dependencies and planning changes without running the workflow."""
+    workflow = parse(workflow.document())
+    sha = digest(workflow.document())
+    requires_trace = _requires_trace(workflow, PASSES)
+    if trace is not None:
+        _validate_trace(workflow, trace)
+    trace_status = "verified" if trace is not None else ("required" if requires_trace else "not_required")
+    available = PASSES[1:] if trace_status == "required" else PASSES
+    planned, _, reports = _apply_passes(workflow, available, sha)
+    contributes = {workflow.output}
+    for node in reversed(workflow.nodes):
+        if node.id in contributes:
+            contributes.update(node.args)
+    result = {
+        "version": 1, "runtime": RUNTIME, "workflow_sha256": sha, "name": workflow.name,
+        "fallback": workflow.fallback, "permissions": [],
+        "input": {"id": "input", "type": "text"},
+        "output": {"id": workflow.output},
+        "trace_status": trace_status,
+        "nodes": [dict(node.document(), input_type=OPS[node.op][0], output_type=OPS[node.op][1],
+                       on_output_path=node.id in contributes) for node in workflow.nodes],
+        "plan": {"passes": reports, "node_count": len(planned.nodes), "output": planned.output},
+    }
+    result["output"]["type"] = next(row["output_type"] for row in result["nodes"]
+                                    if row["id"] == workflow.output)
+    if trace_status == "required":
+        hypothetical, _, preview = _apply_passes(workflow, PASSES, sha)
+        result["plan_if_trace_verified"] = {"passes": preview, "node_count": len(hypothetical.nodes),
+                                           "output": hypothetical.output}
+    return result
 
 
 def compile_workflow(baseline, trace=None, passes=PASSES):

@@ -33,7 +33,7 @@ distribution verified in the first job. The workflow uses no repository API
 token for PyPI.
 
 ```sh
-gh workflow run publish-pypi.yml --ref v0.5.0a2
+gh workflow run publish-pypi.yml --ref v0.5.0a3
 ```
 
 Confirm the published files match the GitHub checksums. Then install from
@@ -41,6 +41,6 @@ PyPI in a clean environment using the exact alpha version before updating
 the install instructions.
 
 ```sh
-python -m pip install 'distill-anything-workflows==0.5.0a2'
+python -m pip install 'distill-anything-workflows==0.5.0a3'
 distill-workflows demo --output-dir demo-output
 ```

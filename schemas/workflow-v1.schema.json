@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Distill Anything Workflows v1",
+  "description": "Document shape. Distill inspect also checks graph dependencies and matching bundle arity.",
+  "type": "object",
+  "required": [
+    "version",
+    "name",
+    "nodes",
+    "output",
+    "fallback",
+    "permissions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,47}(?![\\s\\S])"
+    },
+    "fallback": {
+      "enum": [
+        "none",
+        "baseline_once"
+      ]
+    },
+    "permissions": {
+      "const": []
+    },
+    "output": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,47}(?![\\s\\S])",
+      "not": {
+        "const": "input"
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/node"
+      }
+    }
+  },
+  "$defs": {
+    "node": {
+      "type": "object",
+      "required": [
+        "id",
+        "op",
+        "args",
+        "config",
+        "observed"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,47}(?![\\s\\S])",
+          "not": {
+            "const": "input"
+          }
+        },
+        "op": {
+          "enum": [
+            "json_object",
+            "text_field",
+            "string_steps",
+            "bundle"
+          ]
+        },
+        "args": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}(?![\\s\\S])"
+          }
+        },
+        "config": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128
+          }
+        },
+        "observed": {
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "json_object"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "config": {
+                "maxItems": 0
+              },
+              "args": {
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "text_field"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "config": {
+                "minItems": 1,
+                "maxItems": 1,
+                "items": {
+                  "minLength": 1
+                }
+              },
+              "args": {
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "string_steps"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "config": {
+                "minItems": 1,
+                "maxItems": 16,
+                "items": {
+                  "enum": [
+                    "line_endings",
+                    "lower",
+                    "nfc",
+                    "strip"
+                  ]
+                }
+              },
+              "args": {
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "bundle"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "config": {
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # Acceptance and release status
 
-**Decision** INCONCLUSIVE for promotion. Research alpha `0.5.0a2`.
+**Decision** INCONCLUSIVE for promotion. Research alpha `0.5.0a3`.
 The first measured comparison below is retained from `0.1.0`.
 
 The local build follows the supplied *DistillAnything Success Criteria* brief

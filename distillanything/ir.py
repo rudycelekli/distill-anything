@@ -6,6 +6,8 @@ from .codec import Invalid, fields
 
 VERSION = 1
 MAX_NODES = 64
+MAX_STEPS = 16
+MAX_ARGUMENT_LENGTH = 128
 OPS = {
     "json_object": ("text", "record"),
     "text_field": ("record", "text"),
@@ -14,6 +16,21 @@ OPS = {
 }
 STEPS = frozenset({"strip", "lower", "line_endings", "nfc"})
 ID = re.compile(r"[a-z][a-z0-9_]{0,47}\Z")
+
+
+class WorkflowValidationError(Invalid):
+    """A workflow error with a JSON Pointer into the supplied document."""
+
+    def __init__(self, message, pointer):
+        super().__init__(message)
+        self.pointer = pointer
+
+
+def _fields_at(value, names, pointer):
+    try:
+        fields(value, names)
+    except Invalid as exc:
+        raise WorkflowValidationError(str(exc), pointer) from exc
 
 
 @dataclass(frozen=True)
@@ -42,42 +59,54 @@ class Workflow:
 
 
 def parse(value):
-    fields(value, "version name nodes output fallback permissions")
-    if (type(value["version"]) is not int or value["version"] != VERSION
-            or not isinstance(value["name"], str) or ID.fullmatch(value["name"]) is None
-            or value["permissions"] != [] or value["fallback"] not in ("none", "baseline_once")):
-        raise Invalid("unsupported workflow contract")
+    _fields_at(value, "version name nodes output fallback permissions", "")
+    if type(value["version"]) is not int or value["version"] != VERSION:
+        raise WorkflowValidationError("unsupported workflow version", "/version")
+    if not isinstance(value["name"], str) or ID.fullmatch(value["name"]) is None:
+        raise WorkflowValidationError("invalid workflow name", "/name")
+    if value["permissions"] != []:
+        raise WorkflowValidationError("workflow permissions must be empty", "/permissions")
+    if value["fallback"] not in ("none", "baseline_once"):
+        raise WorkflowValidationError("unsupported fallback policy", "/fallback")
     raw_nodes = value["nodes"]
     if type(raw_nodes) is not list or not 1 <= len(raw_nodes) <= MAX_NODES:
-        raise Invalid("invalid operation count")
+        raise WorkflowValidationError("invalid operation count", "/nodes")
     known = {"input": "text"}
     nodes = []
-    for raw in raw_nodes:
-        fields(raw, "id op args config observed")
+    for index, raw in enumerate(raw_nodes):
+        pointer = f"/nodes/{index}"
+        _fields_at(raw, "id op args config observed", pointer)
         ident, op, args, config, observed = (raw[k] for k in ("id", "op", "args", "config", "observed"))
-        if (not isinstance(ident, str) or ID.fullmatch(ident) is None or ident in known
-                or not isinstance(op, str) or op not in OPS or type(observed) is not bool):
-            raise Invalid("unknown or invalid operation")
-        if not all(type(seq) is list and all(type(s) is str and len(s) <= 128 for s in seq)
-                   for seq in (args, config)):
-            raise Invalid("invalid operation arguments")
+        if not isinstance(ident, str) or ID.fullmatch(ident) is None or ident in known:
+            raise WorkflowValidationError("invalid or duplicate operation identifier", pointer + "/id")
+        if not isinstance(op, str) or op not in OPS:
+            raise WorkflowValidationError("unknown operation", pointer + "/op")
+        if type(observed) is not bool:
+            raise WorkflowValidationError("observed must be a boolean", pointer + "/observed")
+        for name, seq in (("args", args), ("config", config)):
+            if type(seq) is not list or any(type(s) is not str or len(s) > MAX_ARGUMENT_LENGTH for s in seq):
+                raise WorkflowValidationError("invalid operation arguments", pointer + "/" + name)
         input_type, output_type = OPS[op]
-        if not args or any(known.get(arg) != input_type for arg in args):
-            raise Invalid("operation has unresolved or incompatible inputs")
+        if not args:
+            raise WorkflowValidationError("operation requires an input", pointer + "/args")
+        for i, arg in enumerate(args):
+            if known.get(arg) != input_type:
+                raise WorkflowValidationError("operation has unresolved or incompatible input",
+                                              f"{pointer}/args/{i}")
         if op == "bundle":
             if len(args) != len(config) or not all(config) or len(set(config)) != len(config):
-                raise Invalid("bundle requires distinct keys for all inputs")
+                raise WorkflowValidationError("bundle requires distinct keys for all inputs", pointer + "/config")
         elif len(args) != 1:
-            raise Invalid("operation requires exactly one input")
+            raise WorkflowValidationError("operation requires exactly one input", pointer + "/args")
         if op == "json_object" and config:
-            raise Invalid("invalid JSON parser configuration")
+            raise WorkflowValidationError("invalid JSON parser configuration", pointer + "/config")
         if op == "text_field" and (len(config) != 1 or not config[0]):
-            raise Invalid("text field requires one key")
-        if op == "string_steps" and (not 1 <= len(config) <= 16 or not set(config) <= STEPS):
-            raise Invalid("unsupported string step")
+            raise WorkflowValidationError("text field requires one key", pointer + "/config")
+        if op == "string_steps" and (not 1 <= len(config) <= MAX_STEPS or not set(config) <= STEPS):
+            raise WorkflowValidationError("unsupported string step", pointer + "/config")
         nodes.append(Node(ident, op, tuple(args), tuple(config), observed))
         known[ident] = output_type
     output = value["output"]
     if not isinstance(output, str) or output == "input" or output not in known:
-        raise Invalid("invalid output reference")
+        raise WorkflowValidationError("invalid output reference", "/output")
     return Workflow(value["name"], tuple(nodes), output, value["fallback"])

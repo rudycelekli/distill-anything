@@ -30,7 +30,7 @@ flowchart LR
 | --- | --- | --- |
 | `json_object` | text → record | Empty. Requires an object, unique keys, finite numbers, and JSON depth ≤64. |
 | `text_field` | record → text | One required field name. Empty string values are legal. |
-| `string_steps` | text → text | 1–16 ordered steps. Strip Unicode whitespace, lowercase, or normalize CRLF and CR to LF. |
+| `string_steps` | text → text | 1–16 ordered steps. Strip Unicode whitespace, lowercase, normalize Unicode NFC, or convert CRLF and CR to LF. |
 | `bundle` | text values → record | One distinct key per ordered input. |
 
 Each node has `id`, `op`, `args`, `config`, and `observed`. The external

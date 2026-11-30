@@ -4,11 +4,11 @@ import sys
 from dataclasses import asdict
 
 from .codec import MAX_REPORT, Invalid, digest, encode, fields, load, write_new
-from .compiler import PASSES, compile_plan, compile_workflow
+from .compiler import PASSES, compile_plan, compile_workflow, inspect_workflow
 from .drift import compare_windows
 from .economics import sensitivity, summarize
 from .evaluate import evaluate
-from .ir import parse
+from .ir import WorkflowValidationError, parse
 from .measurement import build_ledger
 from .qualification import qualify
 from .runtime import capture, execute, run_workflow
@@ -19,6 +19,8 @@ def _parser():
     commands = parser.add_subparsers(dest="command", required=True)
     for name, args, help_text in (
         ("demo", (), "run the installed offline demonstration"),
+        ("schema", (), "print the v1 workflow JSON Schema"),
+        ("inspect", ("workflow",), "check workflow types and preview compiler passes"),
         ("trace", ("workflow", "input"), "capture a digest-only execution trace"),
         ("compile", ("workflow",), "compile a versioned workflow artifact"),
         ("verify", ("artifact",), "verify artifact transformation lineage"),
@@ -37,7 +39,7 @@ def _parser():
         for arg in args:
             command.add_argument(arg, help="path to a JSON document")
         command.add_argument("-o", "--output", help="publish to a new JSON file")
-        if name in ("compile", "evaluate", "verify"):
+        if name in ("compile", "evaluate", "verify", "inspect"):
             command.add_argument("--trace", help="path to matching trace JSON")
         if name in ("run", "rollback", "verify"):
             command.add_argument("--artifact-sha256", help="trusted expected artifact commitment")
@@ -69,6 +71,12 @@ def _parser():
 
 
 def _dispatch(args):
+    if args.command == "schema":
+        from .schema import workflow_schema
+
+        return workflow_schema(), 0
+    if args.command == "inspect":
+        return inspect_workflow(parse(load(args.workflow)), load(args.trace) if args.trace else None), 0
     if args.command == "demo":
         from .demo import run_demo
 
@@ -147,6 +155,9 @@ def main(argv=None):
             sys.stdout.buffer.write(encode(result) + b"\n")
     except (Invalid, OSError) as exc:
         message = str(exc) if isinstance(exc, Invalid) else (exc.strerror or "I/O failure")
-        sys.stderr.buffer.write(encode({"status": "error", "reason": message}) + b"\n")
+        error = {"status": "error", "reason": message}
+        if isinstance(exc, WorkflowValidationError):
+            error["pointer"] = exc.pointer
+        sys.stderr.buffer.write(encode(error) + b"\n")
         return 2
     return code

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0a3
+
+- Add a JSON Schema for editors and an annotated workflow example.
+- Add read-only inspection of workflow dependencies and compiler pass eligibility.
+- Include a JSON Pointer for invalid workflow fields and references.
+
 ## 0.5.0a2
 
 - Present a compact demo table at a terminal and preserve JSON for pipelines.
