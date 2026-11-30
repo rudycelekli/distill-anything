@@ -11,8 +11,9 @@ Requires Python 3.11 or newer. Run from the repository root.
 
 ```sh
 python -m examples.benchmark artifacts/demo
-cd artifacts/demo/ticket_extraction
-distill run artifact.json input.json
+python -m distillanything run \
+  artifacts/demo/ticket_extraction/artifact.json \
+  artifacts/demo/ticket_extraction/input.json
 ```
 
 Install the `distill` command from the repository with `python -m pip install .`

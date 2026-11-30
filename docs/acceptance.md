@@ -26,7 +26,9 @@ synthetic clusters per family. The one-sided lower bound is −39.3 percentage
 points under the independence assumption, outside the −5 point exploratory
 margin. All 16 critical fixtures met their respective expectations. The two
 JSON families correctly returned inconclusive on six unsupported cases each,
-exercising the one-shot fallback. There are no measured provider, human, or
+exercising the one-shot fallback. A separate 1,500-run synthetic replay
+returned 1,446 successful results and 54 controlled inconclusive outcomes
+through the fallback path. There are no measured provider, human, or
 maintenance costs in this comparison.
 
 ## Criteria ledger
