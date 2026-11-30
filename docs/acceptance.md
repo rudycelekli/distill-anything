@@ -1,6 +1,7 @@
 # Acceptance and release status
 
-**Decision** INCONCLUSIVE for promotion. Local research preview `0.2.0`. The first measured comparison below is retained from `0.1.0`.
+**Decision** INCONCLUSIVE for promotion. Research preview `0.3.0`.
+The first measured comparison below is retained from `0.1.0`.
 
 The local build follows the supplied *DistillAnything Success Criteria* brief
 (SHA-256 `b61fbce239af92a9e21f572372e8d1e919baaf5fb6f2f0dfaa51a58632253786`).
@@ -85,8 +86,8 @@ authors can inspect every case. Results are exploratory.
 The strongest local control remains close or faster depending on the workload.
 The benchmark measures process startup separately. These runs add no provider
 charges and establish no fully loaded savings or deployment readiness.
-The new `qualify` command requires a pinned Verify Anything report, measured
-paired costs, and independent review for an ACCEPT result.
+Qualification requires pinned oracle evidence, measured paired costs,
+and independent review for an ACCEPT result.
 [Benchmark provenance and commands](public-benchmark.md)
 
 ## Externally sampled NFC holdout
@@ -98,3 +99,12 @@ faster and had lower prorated execution plus verification cost. Keep the direct
 implementation for this workload. A protected reviewer-controlled holdout,
 independent sign-off, and a fully loaded cost ledger remain outstanding.
 [Evidence and limits](unicode-nfc-holdout.md)
+
+## Public reviewer workflow in 0.3.0
+
+A clean installation can run a custodian-controlled evaluation with the
+built-in exact JSON oracle. CI runs the public synthetic rehearsal on Linux
+and macOS and checks the installed wheel outside the repository checkout.
+Verify Anything remains available as a separate oracle for teams that can
+provision it. The rehearsal checks the tooling and carries no independent
+production evaluation or cost attestation.
