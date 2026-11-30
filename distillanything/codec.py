@@ -70,15 +70,19 @@ def load(path, *, limit=MAX_DOCUMENT):
 
 def write_new(path, value):
     """Publish a complete file atomically without replacing an existing path."""
-    from tempfile import NamedTemporaryFile
+    from tempfile import mkstemp
 
     destination = Path(path)
     data = encode(value) + b"\n"
-    with NamedTemporaryFile(dir=destination.parent) as temporary:
-        temporary.write(data)
-        temporary.flush()
-        os.fsync(temporary.fileno())
-        os.link(temporary.name, destination)
+    descriptor, temporary = mkstemp(dir=destination.parent, prefix=".distill-")
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(temporary, destination)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
 
 
 def fields(value, names):

@@ -42,6 +42,7 @@ controlled holdout, independent verification, and measured fully loaded costs.
 | `economics LEDGER` | Include costs of accepted, rejected, and inconclusive attempts |
 | `sensitivity SCENARIO` | Stress monthly savings and payback |
 | `qualify REPORT POLICY --policy-sha256 SHA` | Apply pinned acceptance thresholds and review |
+| `drift PREVIOUS CURRENT PREVIOUS_POLICY CURRENT_POLICY` | Compare reviewed monitoring windows |
 
 Add `-o PATH` to persist JSON to a new file. Input documents contain one JSON
 string, including JSON-in-text for structured data workflows. Exit codes are

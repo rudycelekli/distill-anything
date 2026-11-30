@@ -50,10 +50,10 @@ maintenance costs in this comparison.
 | D-13 Deployment | Versioned artifact, qualification CLI, SDK, MCP, skill, GitHub CI | Placement of accepted artifacts and independent authorization |
 | D-14 Cost accounting | Exact arithmetic, failed cases in numerator, null at zero acceptances | Real, attributed ledger and provenance |
 | D-15 Break-even | Tested exact investment, recurring costs, maintenance and volume calculation | Observed inputs and break-even decision |
-| D-16 Commercial gate | Inputs identified | Volume and fallback sensitivity using measured ledger |
-| D-17 Drift | Replay report records version, acceptance, runtime and fallback | Longitudinal monitoring and sampled independent verification |
+| D-16 Commercial gate | Exact scenario analysis for volume, fallback and compute | Volume and fallback sensitivity using measured ledger |
+| D-17 Drift | Versioned window comparison, critical failure and thresholds, cost and cluster mix | Longitudinal monitoring and sampled independent verification |
 | D-18 Security and rights | Locally authored synthetic corpus; metadata-only traces; MIT source | Real-data rights, operational isolation and dependency review |
-| D-19 Reliability | Local mixed-run and deterministic replay evidence | Crash recovery, interrupted compilation and deployment rollback qualification |
+| D-19 Reliability | Local mixed-run, interrupted publication, concurrent writes, and deterministic replay evidence | Crash recovery, interrupted compilation and deployment rollback qualification |
 
 ## Milestones
 

@@ -105,3 +105,25 @@ This calculation requires both variants to have accepted outcomes. The
 commercial decision also depends on whether the supplied costs and assumed
 volume are representative. Keep one-time investment and maintenance out of
 recurring attempt costs when entering them separately for payback.
+
+## Compare monitoring windows
+
+Use matching verifier builds, runtime measurement scopes, and hardware.
+Have the evaluator operator pin a policy for each window. Supply both
+qualification receipts when measured costs are available.
+
+```sh
+distill drift previous.json current.json previous-policy.json current-policy.json \
+  --previous-sha256 "$PREVIOUS_POLICY_SHA" --current-sha256 "$CURRENT_POLICY_SHA" \
+  --previous-cost previous-qualification.json --current-cost current-qualification.json
+```
+
+`FREEZE` flags a critical current failure, a drop of more than two percentage
+points in candidate accepted outcomes, or a fully loaded cost increase
+above 20%. `CLEAR` requires comparable observed quality and measured cost
+without a trigger. `INCONCLUSIVE` marks missing comparable evidence. The
+receipt also reports fallback and p95, the total variation distance between
+declared cluster mixes, and both version identities. Cluster mix is diagnostic
+and depends on stable cluster labels over time. This command evaluates
+supplied windows. Collection, scheduling, rollback and deployment decisions
+belong to the operator.

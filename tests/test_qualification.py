@@ -3,6 +3,7 @@ import unittest
 from copy import deepcopy
 
 from distillanything.codec import Invalid, digest
+from distillanything.drift import compare_windows
 from distillanything.economics import CATEGORIES, sensitivity
 from distillanything.evaluate import METHOD, evaluate
 from distillanything.compiler import compile_workflow, prepare_artifact, run
@@ -24,7 +25,7 @@ def mark(run, verdict):
 def case(ident, split, supported=True, critical=False):
     return {"id": ident, "cluster": ident, "split": split, "supported": supported, "critical": critical,
             "input_sha256": digest(ident),
-            "runs": {name: {"accepted": True, "samples_ns": [duration],
+            "runs": {name: {"accepted": True, "fallback_count": 0, "samples_ns": [duration],
                             "oracle_receipts": [{"verdict": "ACCEPTED", "code": "matched",
                                                  "evidence_sha256": "e" * 64}]}
                      for name, duration in (("baseline", 600), ("candidate", 100))}}
@@ -36,7 +37,7 @@ class QualificationTest(unittest.TestCase):
                        "suite_sha256": "b" * 64, "oracle_source_sha256": "c" * 64, "oracle": IDENTITY}
         self.report = {**{k: self.policy[k] for k in ("version", "artifact_sha256", "suite_sha256",
                                                       "oracle_source_sha256", "oracle")},
-                       "method": METHOD, "rollback_sha256": "d" * 64, "repeats": 1,
+                       "method": METHOD, "timing_scope": "test", "host": {"platform": "test"}, "rollback_sha256": "d" * 64, "repeats": 1,
                        "rows": [case(f"{split}-{i}", split) for split in ("holdout", "shift")
                                 for i in range(149)] + [case("unsupported", "safety", False, True),
                                                          case("costly_refusal", "holdout", False)]}
@@ -96,6 +97,34 @@ class QualificationTest(unittest.TestCase):
         observed = qualify(result, self.policy, policy_sha256=digest(self.policy))
         self.assertEqual(observed["decision"], "REJECT")
         self.assertEqual(observed["critical_failures"], ["unsupported"])
+
+    def test_drift_freezes_on_quality_and_cost_increase(self):
+        current = deepcopy(self.report)
+        for row in current["rows"][:10]:
+            mark(row["runs"]["candidate"], "REJECTED")
+
+        def cost(report, total):
+            return {"report_sha256": digest(report), "economics": {
+                "basis": "measured", "candidate": {"fully_loaded_nanos": total, "accepted": 100}}}
+
+        pin = digest(self.policy)
+        result = compare_windows(self.report, current, self.policy, self.policy,
+                                 previous_sha256=pin, current_sha256=pin,
+                                 previous_cost=cost(self.report, 100), current_cost=cost(current, 130))
+        self.assertEqual(result["decision"], "FREEZE")
+        self.assertEqual(len(result["triggers"]), 2)
+        self.assertEqual(result["cost_change"], "3/10")
+        self.assertEqual(result["cluster_mix_distance"], 0)
+        current["host"]["platform"] = "other"
+        with self.assertRaises(Invalid):
+            compare_windows(self.report, current, self.policy, self.policy,
+                            previous_sha256=pin, current_sha256=pin)
+
+    def test_drift_without_cost_is_inconclusive(self):
+        pin = digest(self.policy)
+        result = compare_windows(self.report, self.report, self.policy, self.policy,
+                                 previous_sha256=pin, current_sha256=pin)
+        self.assertEqual(result["decision"], "INCONCLUSIVE")
 
     def test_sensitivity_requires_short_payback_and_positive_savings_under_stress(self):
         def attempt(compute, fallback=0):

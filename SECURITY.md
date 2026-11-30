@@ -12,3 +12,8 @@ can identify low-entropy values and belong in private evidence stores.
 
 Report suspected security issues privately to the project maintainer before
 sharing sensitive details or customer artifacts publicly.
+
+Output publication uses a private staging file in the destination directory.
+An interrupted process can leave an unlinked staging name there. Use an
+authorized private destination for sensitive results and clean up abandoned
+`.distill-*` files after confirming their writer has stopped.

@@ -5,6 +5,7 @@ from dataclasses import asdict
 
 from .codec import MAX_REPORT, Invalid, digest, encode, fields, load, write_new
 from .compiler import PASSES, compile_plan, compile_workflow
+from .drift import compare_windows
 from .economics import sensitivity, summarize
 from .evaluate import evaluate
 from .ir import parse
@@ -26,6 +27,8 @@ def _parser():
         ("economics", ("ledger",), "summarize cost per independently accepted outcome"),
         ("sensitivity", ("scenario",), "stress monthly savings and payback"),
         ("qualify", ("report", "policy"), "apply a pinned qualification policy to paired evidence"),
+        ("drift", ("previous", "current", "previous_policy", "current_policy"),
+         "compare independent evaluation windows and flag drift"),
     ):
         command = commands.add_parser(name, help=help_text)
         for arg in args:
@@ -40,6 +43,11 @@ def _parser():
             command.add_argument("--ledger", help="paired cost ledger JSON")
             command.add_argument("--review", help="independent review JSON")
             command.add_argument("--review-sha256", help="reviewer-supplied review commitment")
+        if name == "drift":
+            command.add_argument("--previous-sha256", required=True, help="trusted previous policy commitment")
+            command.add_argument("--current-sha256", required=True, help="trusted current policy commitment")
+            command.add_argument("--previous-cost", help="previous qualification receipt")
+            command.add_argument("--current-cost", help="current qualification receipt")
         if name == "compile":
             command.add_argument("--passes", choices=PASSES, nargs="*", default=PASSES)
         if name == "evaluate":
@@ -90,6 +98,13 @@ def _dispatch(args):
                          review=load(args.review) if args.review else None,
                          review_sha256=args.review_sha256)
         return result, {"ACCEPT": 0, "REJECT": 4, "INCONCLUSIVE": 3}[result["decision"]]
+    if args.command == "drift":
+        result = compare_windows(load(args.previous, limit=MAX_REPORT), load(args.current, limit=MAX_REPORT),
+                                 load(args.previous_policy), load(args.current_policy),
+                                 previous_sha256=args.previous_sha256, current_sha256=args.current_sha256,
+                                 previous_cost=load(args.previous_cost) if args.previous_cost else None,
+                                 current_cost=load(args.current_cost) if args.current_cost else None)
+        return result, {"CLEAR": 0, "FREEZE": 4, "INCONCLUSIVE": 3}[result["decision"]]
     return summarize(load(args.ledger)), 0
 
 
