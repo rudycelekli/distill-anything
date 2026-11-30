@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from distillanything.codec import Invalid, digest, encode
 from distillanything.compiler import compile_workflow
-from distillanything.custody import evaluate_protected, export_receipt, freeze, review_record
+from distillanything.custody import evaluate_protected, export_receipt, freeze, qualify_protected, review_record
 from distillanything.economics import CATEGORIES
 from distillanything.ir import parse
 from distillanything.oracle import OracleDecision
@@ -121,3 +121,12 @@ class CustodyTest(unittest.TestCase):
         self.assertEqual(result["reviewer"], "Fixture Reviewer")
         self.assertEqual(result["policy_sha256"], digest(self.lock["policy"]))
         self.assertEqual(result["ledger_sha256"], digest(ledger))
+
+        disposition = qualify_protected(self.lock, report, ledger, result, lock_sha256=digest(self.lock),
+                                        report_sha256=digest(report), review_sha256=digest(result))
+        self.assertEqual(disposition["decision"], "REJECT")
+        self.assertIn("independent review rejected the decision packet", disposition["failed"])
+        with self.assertRaises(Invalid):
+            qualify_protected(self.lock, report, ledger, dict(result, decision="APPROVE"),
+                              lock_sha256=digest(self.lock), report_sha256=digest(report),
+                              review_sha256=digest(result))

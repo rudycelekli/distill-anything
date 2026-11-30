@@ -158,6 +158,15 @@ def review_record(lock, report, ledger, *, lock_sha256, report_sha256, reviewer,
             "ledger_sha256": digest(ledger)}
 
 
+def qualify_protected(lock, report, ledger, review, *, lock_sha256, report_sha256, review_sha256):
+    """Apply the locked policy and the separately pinned reviewer decision."""
+    policy = _lock(lock, lock_sha256)
+    _pin(report, report_sha256)
+    _bound_report(lock, report, policy)
+    return qualify(report, policy, policy_sha256=digest(policy), ledger=ledger,
+                   review=review, review_sha256=review_sha256)
+
+
 def _parser():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -175,15 +184,20 @@ def _parser():
     command.add_argument("--lock-sha256", required=True)
     command.add_argument("-o", "--output", required=True)
     for action, help_text in (("export", "write the aggregate public receipt"),
-                              ("review", "bind a reviewer's explicit decision to the private packet")):
+                              ("review", "bind a reviewer's explicit decision to the private packet"),
+                              ("qualify", "apply the locked policy and reviewer decision")):
         command = commands.add_parser(action, help=help_text)
         command.add_argument("lock")
         command.add_argument("report")
         command.add_argument("--lock-sha256", required=True)
         command.add_argument("--report-sha256", required=True)
         command.add_argument("-o", "--output", required=True)
-        if action == "review":
+        if action in ("review", "qualify"):
             command.add_argument("ledger")
+        if action == "qualify":
+            command.add_argument("review")
+            command.add_argument("--review-sha256", required=True)
+        if action == "review":
             command.add_argument("--reviewer", required=True)
             command.add_argument("--decision", required=True, choices=("APPROVE", "REJECT"))
     return parser
@@ -205,11 +219,15 @@ def main(argv=None):
                 action = review_record
                 extra = {"ledger": load(args.ledger, limit=MAX_REPORT), "reviewer": args.reviewer,
                          "decision": args.decision}
+            elif args.action == "qualify":
+                action = qualify_protected
+                extra = {"ledger": load(args.ledger, limit=MAX_REPORT), "review": load(args.review),
+                         "review_sha256": args.review_sha256}
             document = action(load(args.lock), load(args.report, limit=MAX_REPORT),
                               lock_sha256=args.lock_sha256, report_sha256=args.report_sha256, **extra)
         write_new(args.output, document)
         keys = {"freeze": "lock_sha256", "evaluate": "report_sha256",
-                "export": "receipt_sha256", "review": "review_sha256"}
+                "export": "receipt_sha256", "review": "review_sha256", "qualify": "decision_sha256"}
         key = keys[args.action]
         sys.stdout.buffer.write(encode({key: digest(document)}) + b"\n")
     except Invalid as exc:
@@ -218,6 +236,8 @@ def main(argv=None):
     except OSError:
         sys.stderr.buffer.write(encode({"status": "error", "reason": "unable to read or write reviewer evidence"}) + b"\n")
         return 2
+    if args.action == "qualify":
+        return {"ACCEPT": 0, "INCONCLUSIVE": 3, "REJECT": 4}[document["decision"]]
     return 0
 
 

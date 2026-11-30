@@ -13,6 +13,16 @@ its own.
 | Custodian | Protected suite, authoritative labels and grouping, frozen artifact, reviewer reference, private runs and cost ledger |
 | Reviewer | Frozen commitments, primary evidence, review decision, approval for public aggregate disclosure |
 
+## Internal review
+
+The custodian and reviewer can be the same person on your team when they
+control the private cases, labels, cost evidence, and final decision and
+are separate from candidate development and tuning. The candidate author
+can prepare the artifact and evaluation tooling. The custodian locks the
+artifact and the strongest approved direct baseline before opening results,
+runs the evaluation in their own environment, and records their decision.
+Describe the resulting evidence as an internally independent review.
+
 The custodian should obtain permission for the data and use a separate
 checkout, standard user identity, and private work directory. Keep protected
 labels off command lines and public runners. Avoid shared temp directories
@@ -76,13 +86,29 @@ inputs. The optional `review` command records the reviewer's explicit
 decision and binds the existing cost ledger, report, and qualification
 policy. It creates a digest for the custodian's trusted channel. It performs
 no signature or identity authentication. The existing [qualification
-command](qualification.md) consumes the pinned review record.
+command](qualification.md) consumes the pinned review record. Approve only
+after checking the measured ledger, including the loaded rates, and the
+original evidence. If the custodian and reviewer are the same person,
+retain their timestamped custody and approval records in reviewer storage.
 
 ```sh
 python -m distillanything.custody review "$PRIVATE/lock.json" "$PRIVATE/report.json" "$PRIVATE/ledger.json" \
   --lock-sha256 "$LOCK_DIGEST" --report-sha256 "$REPORT_DIGEST" \
   --reviewer "$REVIEWER" --decision REJECT -o "$PRIVATE/review.json"
 ```
+
+Use the lock and the SHA printed by `review` to produce the final private
+qualification decision. The reviewer approves the evidence, and the command
+applies the thresholds in the locked policy.
+
+```sh
+python -m distillanything.custody qualify "$PRIVATE/lock.json" "$PRIVATE/report.json" \
+  "$PRIVATE/ledger.json" "$PRIVATE/review.json" --lock-sha256 "$LOCK_DIGEST" \
+  --report-sha256 "$REPORT_DIGEST" --review-sha256 "$REVIEW_DIGEST" -o "$PRIVATE/decision.json"
+```
+
+The qualification command writes the decision and exits with 0 for
+`ACCEPT`, 3 for `INCONCLUSIVE`, or 4 for `REJECT`.
 
 For publishing, inspect and approve only the aggregate projection. The
 exporter suppresses each supported or unsupported cohort smaller than ten
