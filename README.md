@@ -28,6 +28,17 @@ an important control for deciding whether the compiler is worth using.
 Fixture suite results are exploratory. Promotion requires a separately
 controlled holdout, independent verification, and measured fully loaded costs.
 
+## Rehearse a review
+
+```sh
+python -m examples.reviewer artifacts/reviewer-rehearsal
+```
+
+The rehearsal pins an artifact and direct implementation, generates paired
+oracle receipts, ingests timing-based cost observations, and exports aggregate
+evidence. Its cases are synthetic and its cost record is incomplete by design.
+See the [internal reviewer workflow](docs/holdout-custody.md) for a real run.
+
 ## Interfaces
 
 | Command | Purpose |
@@ -61,6 +72,7 @@ python -m unittest discover -s tests -v
 python -m examples.benchmark artifacts/reproduction
 ```
 
+- [Changelog](CHANGELOG.md)
 - [Architecture and contracts](docs/architecture.md)
 - [Externally sampled NFC holdout and direct baseline comparison](docs/unicode-nfc-holdout.md)
 - [Public workload benchmark](docs/public-benchmark.md)

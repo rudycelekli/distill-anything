@@ -1,4 +1,16 @@
-# Verify Anything outcome adapter
+# Outcome oracles
+
+## Built-in exact JSON oracle
+
+Use `--oracle exact-json` with `distill evaluate` to record per-attempt,
+versioned oracle evidence with no optional installation. New custody locks
+use this engine by default. It compares the returned status and value
+against the reviewer-held reference using canonical JSON bytes and strict
+JSON value types. The expected output and observed value stay in memory.
+The private report records decision codes and evidence commitments. Protect
+private evidence even when it contains digests.
+
+## Verify Anything adapter
 
 The optional adapter evaluates Distill Anything outcomes with the built-in
 `file_equals` check in Verify Anything 0.1.0a1. Install it from an approved checkout or wheel in the evaluator's Python

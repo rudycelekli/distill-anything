@@ -30,7 +30,9 @@ and shared telemetry. Keep source and package hashes plus trusted timestamps
 or equivalent audit records in custodian-controlled storage. The optimizer
 should have no access to the protected files. The bounded artifact accepts
 only the current input. Verify the installed evaluator and verifier from
-trusted packages. Run with restricted filesystem and network access when
+trusted packages. New locks use the built-in typed exact JSON oracle unless
+the custodian selects `--oracle verify-anything`. Evaluation uses the oracle
+recorded in the lock. Run with restricted filesystem and network access when
 the private checkout handles confidential data.
 
 ## Freeze and evaluate
@@ -123,3 +125,11 @@ recompute the public commitment from the private lock and original report.
 python -m distillanything.custody export "$PRIVATE/lock.json" "$PRIVATE/report.json" \
   --lock-sha256 "$LOCK_DIGEST" --report-sha256 "$REPORT_DIGEST" -o public-aggregate.json
 ```
+
+## Practice with synthetic data
+
+Run `python -m examples.reviewer artifacts/reviewer-rehearsal` from the
+repository root. The rehearsal exercises a pinned direct reference, paired
+outcomes, incomplete cost evidence, and public aggregate export. It uses
+the built-in oracle and creates no review approval. Use a separate reviewer
+workspace and reviewer-controlled data for qualification.

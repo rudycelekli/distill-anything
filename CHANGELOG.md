@@ -1,0 +1,19 @@
+# Changelog
+
+## 0.3.0
+
+- Add a dependency-free, exact JSON oracle for reviewer-controlled evaluation.
+  Verify Anything remains an optional pinned adapter.
+- Add a public rehearsal that exercises custody, paired direct execution,
+  cost evidence ingestion, a qualification decision, and aggregate export.
+- Run the rehearsal on the supported CI platforms and verify installed wheel
+  entry points outside the source checkout.
+
+## 0.2 series
+
+- Added compiler lineage replay, artifact and trace commitments, paired
+  cost qualification, commercial sensitivity, and drift detection.
+- Added an internal reviewer workflow with private locks, a pinned direct
+  reference, cost receipts, qualification, and disclosure-reviewed aggregates.
+- Published public workload and externally seeded NFC reports. Direct CPython
+  remained the better choice for the measured NFC workload.

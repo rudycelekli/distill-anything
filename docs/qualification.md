@@ -23,7 +23,7 @@ Create a policy with these fields.
 | `suite_sha256` | Canonical commitment returned by `distill digest` |
 | `oracle_source_sha256` | SHA-256 of the bytes of the installed `distillanything/evaluate.py` |
 | `baseline_sha256` | Optional pin for an independently selected reference in `variant_hashes.baseline` |
-| `oracle` | Identity returned by `VerifyAnythingOracle().identity` in the evaluator environment |
+| `oracle` | Identity from the selected `ExactJSONOracle` or `VerifyAnythingOracle` in the evaluator environment |
 
 The policy hash comes from `distill digest POLICY` and should come to the run
 operator through a trusted reviewer channel. Hashes detect substitution
@@ -34,7 +34,7 @@ who owns labels, or who reviewed them.
 
 ```sh
 distill verify artifact.json --trace development-trace.json --artifact-sha256 "$ARTIFACT_SHA"
-distill evaluate artifact.json protected-suite.json --oracle verify-anything -o report.json
+distill evaluate artifact.json protected-suite.json --oracle exact-json -o report.json
 distill qualify report.json policy.json --policy-sha256 "$POLICY_SHA" -o disposition.json
 ```
 

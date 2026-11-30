@@ -58,7 +58,7 @@ def _parser():
             command.add_argument("--passes", choices=PASSES, nargs="*", default=PASSES)
         if name == "evaluate":
             command.add_argument("--repeats", type=int, default=7)
-            command.add_argument("--oracle", choices=("exact", "verify-anything"), default="exact")
+            command.add_argument("--oracle", choices=("exact", "exact-json", "verify-anything"), default="exact")
     return parser
 
 
@@ -86,9 +86,9 @@ def _dispatch(args):
     if args.command == "evaluate":
         trace = load(args.trace) if args.trace else None
         oracle = None
-        if args.oracle == "verify-anything":
-            from .oracle import VerifyAnythingOracle
-            oracle = VerifyAnythingOracle()
+        if args.oracle != "exact":
+            from .oracle import make_oracle
+            oracle = make_oracle(args.oracle)
         report = evaluate(load(args.artifact), load(args.suite), trace=trace, repeats=args.repeats,
                           oracle=oracle)
         return report, {"REJECT": 4, "INCONCLUSIVE": 3}[report["decision"]]

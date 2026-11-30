@@ -9,7 +9,7 @@ from statistics import median
 from . import evaluate as evaluator
 from .codec import MAX_REPORT, Invalid, digest, encode, fields, is_digest, load, write_new
 from .compiler import compile_plan
-from .oracle import VerifyAnythingOracle
+from .oracle import make_oracle
 from .qualification import VARIANTS, _collect, _pin, _policy, qualify
 
 COHORTS = ("holdout", "shift", "safety")
@@ -45,7 +45,7 @@ def freeze(artifact, suite, *, artifact_sha256, profile, repeats, oracle=None, r
         raise Invalid("invalid reviewer reference SHA-256")
     _, baseline = compile_plan(artifact, expected_sha256=artifact_sha256)
     _protected_suite(suite, baseline.name)
-    oracle = VerifyAnythingOracle() if oracle is None else oracle
+    oracle = make_oracle("exact-json") if oracle is None else oracle
     baseline_sha256 = reference_sha256 or artifact["manifest"]["baseline_sha256"]
     policy = {"version": 1, "profile": profile, "artifact_sha256": artifact_sha256,
               "suite_sha256": digest(suite), "oracle_source_sha256": _evaluator_source(),
@@ -82,7 +82,7 @@ def evaluate_protected(artifact, suite, lock, *, lock_sha256, oracle=None,
     _, baseline = compile_plan(artifact, expected_sha256=policy["artifact_sha256"])
     _protected_suite(suite, baseline.name)
     _pin(suite, policy["suite_sha256"])
-    oracle = VerifyAnythingOracle() if oracle is None else oracle
+    oracle = make_oracle(policy["oracle"]["name"]) if oracle is None else oracle
     if oracle.identity != policy["oracle"]:
         raise Invalid("installed oracle does not match the reviewer lock")
     if lock["baseline_kind"] == "reviewer_reference":
@@ -176,6 +176,7 @@ def _parser():
     command.add_argument("--artifact-sha256", required=True)
     command.add_argument("--profile", choices=("mvp", "v1"), default="mvp")
     command.add_argument("--repeats", type=int, default=7)
+    command.add_argument("--oracle", choices=("exact-json", "verify-anything"), default="exact-json")
     command.add_argument("-o", "--output", required=True)
     command = commands.add_parser("evaluate", help="write a private evaluation report")
     command.add_argument("artifact")
@@ -208,7 +209,7 @@ def main(argv=None):
     try:
         if args.action == "freeze":
             document = freeze(load(args.artifact), load(args.suite, limit=MAX_REPORT), artifact_sha256=args.artifact_sha256,
-                              profile=args.profile, repeats=args.repeats)
+                              profile=args.profile, repeats=args.repeats, oracle=make_oracle(args.oracle))
         elif args.action == "evaluate":
             document = evaluate_protected(load(args.artifact), load(args.suite, limit=MAX_REPORT), load(args.lock),
                                           lock_sha256=args.lock_sha256)

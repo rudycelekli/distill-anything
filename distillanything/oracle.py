@@ -1,9 +1,10 @@
 """Verifier-owned exact acceptance checks for bounded workflow outcomes."""
+import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .codec import MAX_DOCUMENT, Invalid, encode
+from .codec import MAX_DOCUMENT, Invalid, digest, encode
 
 _VERIFY_VERSION = "0.1.0a1"
 _OUTCOME_FILE = "outcome.json"
@@ -18,6 +19,73 @@ class OracleDecision:
     @property
     def accepted(self):
         return self.verdict == "ACCEPTED"
+
+
+def _envelopes(case, outcome):
+    if type(case) is not dict or type(case.get("supported")) is not bool or "expected" not in case:
+        raise Invalid("oracle case needs a supported flag and an expected label")
+    supported = case["supported"]
+    if not supported and case["expected"] is not None:
+        raise Invalid("unsupported oracle case must have a null expected result")
+    return ({"status": "ok" if supported else "inconclusive", "value": case["expected"]},
+            {"status": outcome.status, "value": outcome.value})
+
+
+def _encode_exact(envelope):
+    pending = [(envelope, 0)]
+    while pending:
+        value, depth = pending.pop()
+        kind = type(value)
+        if depth > 64:
+            raise Invalid("exact oracle JSON depth exceeded")
+        if kind is dict and all(type(key) is str for key in value):
+            pending.extend((item, depth + 1) for item in value.values())
+        elif kind is list:
+            pending.extend((item, depth + 1) for item in value)
+        elif kind not in (str, int, float, bool, type(None)):
+            raise Invalid("exact oracle requires native JSON types")
+    return encode(envelope)
+
+
+class ExactJSONOracle:
+    """Compare reviewer-held labels against canonical JSON outcome envelopes."""
+
+    @property
+    def identity(self):
+        return {"name": "exact-json", "adapter_version": 1, "engine_version": "1",
+                "contract_sha256": digest({
+                    "schema": "distill-exact-json-v1", "supported_status": "ok",
+                    "unsupported_status": "inconclusive", "unsupported_value": None,
+                    "codec": "distill-canonical-json-v1", "strict_json_types": True, "max_depth": 64,
+                    "envelope_byte_limit": MAX_DOCUMENT,
+                })}
+
+    def evaluate(self, case, outcome):
+        expected, observed = _envelopes(case, outcome)
+        evidence = {"contract_sha256": self.identity["contract_sha256"]}
+        try:
+            expected_bytes = _encode_exact(expected)
+        except Invalid:
+            return OracleDecision("INCONCLUSIVE", "invalid_oracle_label", evidence)
+        try:
+            observed_bytes = _encode_exact(observed)
+        except Invalid:
+            return OracleDecision("REJECTED", "invalid_outcome_value", evidence)
+        if max(len(expected_bytes), len(observed_bytes)) > MAX_DOCUMENT:
+            return OracleDecision("INCONCLUSIVE", "oracle_byte_limit", evidence)
+        evidence.update(expected_sha256=hashlib.sha256(expected_bytes).hexdigest(),
+                        observed_sha256=hashlib.sha256(observed_bytes).hexdigest())
+        if expected_bytes == observed_bytes:
+            return OracleDecision("ACCEPTED", "matched", evidence)
+        return OracleDecision("REJECTED", "outcome_mismatch", evidence)
+
+
+def make_oracle(name):
+    if name == "exact-json":
+        return ExactJSONOracle()
+    if name == "verify-anything":
+        return VerifyAnythingOracle()
+    raise Invalid("unsupported oracle engine")
 
 
 class VerifyAnythingOracle:
@@ -62,14 +130,7 @@ class VerifyAnythingOracle:
 
     def evaluate(self, case, outcome):
         """Evaluate exactly one case without storing its raw values in the receipt."""
-        supported = case.get("supported")
-        if type(supported) is not bool or "expected" not in case:
-            raise Invalid("oracle case needs a supported flag and an expected label")
-        if not supported and case["expected"] is not None:
-            raise Invalid("unsupported oracle case must have a null expected result")
-
-        expected = {"status": "ok" if supported else "inconclusive", "value": case["expected"]}
-        observed = {"status": outcome.status, "value": outcome.value}
+        expected, observed = _envelopes(case, outcome)
         evidence = {"contract_sha256": self._contract.sha256}
 
         try:

@@ -7,6 +7,7 @@ from statistics import median
 from .codec import Invalid, digest, fields, is_digest
 from .economics import summarize
 from .evaluate import METHOD, _incomplete, _p95, _possible, _upper_harm
+from .oracle import ExactJSONOracle
 
 PROFILES = {
     "mvp": {"margin": 0.05, "quality": 0.90, "cost": 2, "median": 1.5},
@@ -40,11 +41,15 @@ def _policy(policy):
         _require_digest(policy[field])
     oracle = policy["oracle"]
     fields(oracle, "name adapter_version engine_version contract_sha256")
-    if (oracle["name"] != "verify-anything" or type(oracle["adapter_version"]) is not int
-            or oracle["adapter_version"] != 1 or type(oracle["engine_version"]) is not str
-            or not oracle["engine_version"]):
-        raise Invalid("qualification requires the independently provided VerifyAnything engine")
+    if (type(oracle["adapter_version"]) is not int or oracle["adapter_version"] != 1
+            or type(oracle["engine_version"]) is not str or not oracle["engine_version"]):
+        raise Invalid("invalid qualification oracle identity")
     _require_digest(oracle["contract_sha256"])
+    if oracle["name"] == "exact-json":
+        if oracle != ExactJSONOracle().identity:
+            raise Invalid("the exact JSON oracle contract does not match this evaluator")
+    elif oracle["name"] != "verify-anything":
+        raise Invalid("unsupported qualification oracle engine")
     return PROFILES[policy["profile"]]
 
 
