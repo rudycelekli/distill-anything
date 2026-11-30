@@ -17,3 +17,9 @@ Output publication uses a private staging file in the destination directory.
 An interrupted process can leave an unlinked staging name there. Use an
 authorized private destination for sensitive results and clean up abandoned
 `.distill-*` files after confirming their writer has stopped.
+
+The custody CLI's optional direct reference executes a reviewer-approved
+Python file in the evaluator process. The reviewer selects it explicitly
+and freezes the raw-byte SHA-256 before evaluation. Treat it as trusted
+code, vet its dependencies, and keep the review environment restricted.
+Candidate workflow artifacts grant no access to that reference loader.

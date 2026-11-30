@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Run a reviewer-approved direct baseline from the custody CLI. The evaluator
+  checks the file's raw-byte hash before executing the reviewed snapshot.
+- Pin the Python runtime and Unicode data version alongside new reviewer locks.
+
 ## 0.3.0
 
 - Add a dependency-free, exact JSON oracle for reviewer-controlled evaluation.

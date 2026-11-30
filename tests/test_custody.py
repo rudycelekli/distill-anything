@@ -71,6 +71,9 @@ class CustodyTest(unittest.TestCase):
         with patch("distillanything.custody._installed_source", return_value="a" * 64):
             with self.assertRaises(Invalid):
                 self._evaluate()
+        with patch("distillanything.custody._runtime_identity", return_value=dict(self.lock["runtime"], unicode="0")):
+            with self.assertRaisesRegex(Invalid, "runtime"):
+                self._evaluate()
 
     def test_freeze_rejects_development_rows_and_substituted_artifact(self):
         self.suite["cases"].append(_case(1000, "development"))

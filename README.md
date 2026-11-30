@@ -37,7 +37,8 @@ python -m examples.reviewer artifacts/reviewer-rehearsal
 The rehearsal pins an artifact and direct implementation, generates paired
 oracle receipts, ingests timing-based cost observations, and exports aggregate
 evidence. Its cases are synthetic and its cost record is incomplete by design.
-See the [internal reviewer workflow](docs/holdout-custody.md) for a real run.
+For a real run, the [internal reviewer workflow](docs/holdout-custody.md)
+can pin and run an approved direct reference from the CLI.
 
 ## Interfaces
 

@@ -47,6 +47,6 @@ jobs:
           SOURCE_PATH: ${{ github.workspace }}
         run: |
           distill --help
-          python -m distillanything.custody --help
+          python -m distillanything.custody hash-reference "$SOURCE_PATH/examples/strip_reference.py"
           distill verify "$SOURCE_PATH/experiments/unicode-nfc/artifact.json" \
             --trace "$SOURCE_PATH/experiments/unicode-nfc/trace.json"

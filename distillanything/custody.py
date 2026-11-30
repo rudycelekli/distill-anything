@@ -1,16 +1,19 @@
 """Freeze and evaluate protected data in a reviewer-controlled checkout."""
 import argparse
 import hashlib
+import platform
 import sys
 from pathlib import Path
 from secrets import token_hex
 from statistics import median
+from unicodedata import unidata_version
 
 from . import evaluate as evaluator
 from .codec import MAX_REPORT, Invalid, digest, encode, fields, is_digest, load, write_new
 from .compiler import compile_plan
 from .oracle import make_oracle
 from .qualification import VARIANTS, _collect, _pin, _policy, qualify
+from .reference import load_reference, reference_digest
 
 COHORTS = ("holdout", "shift", "safety")
 MIN_PUBLIC_COHORT = 10
@@ -19,6 +22,11 @@ MIN_PUBLIC_COHORT = 10
 def _installed_source():
     modules = sorted(Path(__file__).parent.glob("*.py"))
     return digest({p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in modules})
+
+
+def _runtime_identity():
+    return {"implementation": sys.implementation.name, "python": platform.python_version(),
+            "platform": platform.system(), "machine": platform.machine(), "unicode": unidata_version}
 
 
 def _evaluator_source():
@@ -54,13 +62,20 @@ def freeze(artifact, suite, *, artifact_sha256, profile, repeats, oracle=None, r
     return {"version": 1, "policy": policy, "package_source_sha256": _installed_source(),
             "baseline_kind": "reviewer_reference" if reference_sha256 else "embedded_original",
             "candidate_sha256": artifact["manifest"]["candidate_sha256"],
-            "repeats": repeats, "public_commitment_nonce": token_hex(32)}
+            "runtime": _runtime_identity(), "repeats": repeats, "public_commitment_nonce": token_hex(32)}
 
 
 def _lock(lock, lock_sha256):
     _pin(lock, lock_sha256)
-    fields(lock, "version policy package_source_sha256 repeats public_commitment_nonce "
-                 "baseline_kind candidate_sha256")
+    names = "version policy package_source_sha256 repeats public_commitment_nonce baseline_kind candidate_sha256"
+    if type(lock) is dict and "runtime" in lock:
+        names += " runtime"
+    fields(lock, names)
+    if "runtime" in lock:
+        runtime = lock["runtime"]
+        fields(runtime, "implementation python platform machine unicode")
+        if any(type(value) is not str or not value for value in runtime.values()):
+            raise Invalid("invalid reviewer runtime identity")
     if (type(lock["version"]) is not int or lock["version"] != 1 or not _valid_repeats(lock["repeats"])
             or lock["baseline_kind"] not in ("reviewer_reference", "embedded_original")
             or not all(is_digest(lock[key]) for key in ("package_source_sha256", "public_commitment_nonce",
@@ -74,17 +89,26 @@ def _lock(lock, lock_sha256):
 
 
 def evaluate_protected(artifact, suite, lock, *, lock_sha256, oracle=None,
-                       reference=None, reference_sha256=None):
+                       reference=None, reference_sha256=None, reference_path=None):
     """Run one frozen protocol. The resulting report belongs in private storage."""
     policy = _lock(lock, lock_sha256)
     if _installed_source() != lock["package_source_sha256"] or _evaluator_source() != policy["oracle_source_sha256"]:
         raise Invalid("installed evaluator source does not match the reviewer lock")
+    if "runtime" in lock and _runtime_identity() != lock["runtime"]:
+        raise Invalid("evaluation runtime does not match the reviewer lock")
     _, baseline = compile_plan(artifact, expected_sha256=policy["artifact_sha256"])
     _protected_suite(suite, baseline.name)
     _pin(suite, policy["suite_sha256"])
     oracle = make_oracle(policy["oracle"]["name"]) if oracle is None else oracle
     if oracle.identity != policy["oracle"]:
         raise Invalid("installed oracle does not match the reviewer lock")
+    if reference_path is not None:
+        if reference is not None or reference_sha256 is not None:
+            raise Invalid("supply either a reviewed source file or an SDK reference")
+        if lock["baseline_kind"] != "reviewer_reference":
+            raise Invalid("reviewer reference was not declared when freezing the suite")
+        reference_sha256 = policy["baseline_sha256"]
+        reference = load_reference(reference_path, reference_sha256)
     if lock["baseline_kind"] == "reviewer_reference":
         if not callable(reference) or reference_sha256 != policy["baseline_sha256"]:
             raise Invalid("supply the approved reviewer reference and its locked source commitment")
@@ -105,6 +129,10 @@ def _bound_report(lock, report, policy):
             or identities.get("candidate") != lock["candidate_sha256"]
             or any(split not in COHORTS for split in rows)):
         raise Invalid("private report does not match the locked run protocol")
+    if "runtime" in lock:
+        host = {key: lock["runtime"][key] for key in ("platform", "python", "machine")}
+        if report.get("host") != host:
+            raise Invalid("private report host does not match the locked runtime")
     if not any(row["supported"] for row in rows["holdout"]):
         raise Invalid("private report lacks supported holdout evidence")
     if report.get("decision") not in ("REJECT", "INCONCLUSIVE"):
@@ -170,10 +198,13 @@ def qualify_protected(lock, report, ledger, review, *, lock_sha256, report_sha25
 def _parser():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
+    command = commands.add_parser("hash-reference", help="hash the raw bytes of a reviewed Python reference")
+    command.add_argument("reference")
     command = commands.add_parser("freeze", help="write a private reviewer lock")
     command.add_argument("artifact")
     command.add_argument("suite")
     command.add_argument("--artifact-sha256", required=True)
+    command.add_argument("--reference-sha256", help="reviewer-approved SHA-256 of the direct reference")
     command.add_argument("--profile", choices=("mvp", "v1"), default="mvp")
     command.add_argument("--repeats", type=int, default=7)
     command.add_argument("--oracle", choices=("exact-json", "verify-anything"), default="exact-json")
@@ -183,6 +214,7 @@ def _parser():
     command.add_argument("suite")
     command.add_argument("lock")
     command.add_argument("--lock-sha256", required=True)
+    command.add_argument("--reference", help="reviewer-approved Python source with run(text)")
     command.add_argument("-o", "--output", required=True)
     for action, help_text in (("export", "write the aggregate public receipt"),
                               ("review", "bind a reviewer's explicit decision to the private packet"),
@@ -207,12 +239,16 @@ def _parser():
 def main(argv=None):
     args = _parser().parse_args(argv)
     try:
+        if args.action == "hash-reference":
+            sys.stdout.buffer.write(encode({"reference_sha256": reference_digest(args.reference)}) + b"\n")
+            return 0
         if args.action == "freeze":
             document = freeze(load(args.artifact), load(args.suite, limit=MAX_REPORT), artifact_sha256=args.artifact_sha256,
-                              profile=args.profile, repeats=args.repeats, oracle=make_oracle(args.oracle))
+                              profile=args.profile, repeats=args.repeats, oracle=make_oracle(args.oracle),
+                              reference_sha256=args.reference_sha256)
         elif args.action == "evaluate":
             document = evaluate_protected(load(args.artifact), load(args.suite, limit=MAX_REPORT), load(args.lock),
-                                          lock_sha256=args.lock_sha256)
+                                          lock_sha256=args.lock_sha256, reference_path=args.reference)
         else:
             action = export_receipt
             extra = {}

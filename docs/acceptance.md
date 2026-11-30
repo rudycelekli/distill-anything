@@ -1,6 +1,6 @@
 # Acceptance and release status
 
-**Decision** INCONCLUSIVE for promotion. Research preview `0.3.0`.
+**Decision** INCONCLUSIVE for promotion. Research preview `0.4.0`.
 The first measured comparison below is retained from `0.1.0`.
 
 The local build follows the supplied *DistillAnything Success Criteria* brief
@@ -108,3 +108,7 @@ and macOS and checks the installed wheel outside the repository checkout.
 Verify Anything remains available as a separate oracle for teams that can
 provision it. The rehearsal checks the tooling and carries no independent
 production evaluation or cost attestation.
+
+The 0.4.0 custody CLI verifies and runs a pinned reviewer-approved direct
+implementation and checks the locked Python runtime. No new workloads,
+production costs, or independent reviews were measured in this change.

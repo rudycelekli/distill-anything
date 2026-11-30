@@ -58,12 +58,31 @@ lock record. Record the printed `report_sha256` from the evaluation before
 review. A successful command exit means the receipt was written. Its
 `decision` field holds the evaluation disposition.
 
-The CLI compares against the artifact's embedded original. To compare against
-a trusted direct reference, the custodian builds an approved evaluator module
-in the private environment and uses the SDK below. The custodian establishes
-the source commitment independently, vets dependencies, and supplies the
-approved callable. Keep the precise implementation, environment, and
-selection method recorded before inspecting holdout outcomes.
+## Use a direct implementation
+
+The reviewer can compare with a standalone Python file that defines
+`run(text)` and returns `distillanything.runtime.Outcome`. Review that source
+and its dependencies in the custodian environment. The file runs with the
+custodian process's privileges. Keep the interpreter and dependency bundle
+pinned and restrict access to protected data. The CLI executes the exact
+approved byte snapshot after checking the lock, suite, and Python runtime
+identity. It also checks the source hash before loading the file.
+[Example source](../examples/strip_reference.py)
+
+```sh
+python -m distillanything.custody hash-reference "$PRIVATE/reference.py"
+python -m distillanything.custody freeze artifact.json "$PRIVATE/suite.json" \
+  --artifact-sha256 "$CANDIDATE_DIGEST" --reference-sha256 "$REFERENCE_DIGEST" \
+  --profile mvp -o "$PRIVATE/lock.json"
+python -m distillanything.custody evaluate artifact.json "$PRIVATE/suite.json" "$PRIVATE/lock.json" \
+  --lock-sha256 "$LOCK_DIGEST" --reference "$PRIVATE/reference.py" -o "$PRIVATE/report.json"
+```
+
+The reference hash covers the file's raw bytes. Record the entire dependency
+environment separately. The lock also pins the Python implementation and
+version, operating system, architecture, and Unicode database version.
+For references implemented as part of a larger reviewer-controlled harness,
+the SDK accepts a callable and a commitment from that harness.
 
 ```python
 from distillanything.codec import digest, write_new
