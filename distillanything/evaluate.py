@@ -8,7 +8,7 @@ from random import Random
 from statistics import median
 from time import perf_counter_ns
 
-from .codec import Invalid, digest, encode, fields
+from .codec import Invalid, digest, encode, fields, is_digest
 from .compiler import PASSES, compile_plan, compile_workflow
 from .runtime import check_input, prepare, with_fallback
 
@@ -134,10 +134,15 @@ def _summary(rows, key, safety):
     }
 
 
-def evaluate(artifact, suite, *, trace=None, repeats=7, direct=None, oracle=None):
+def evaluate(artifact, suite, *, trace=None, repeats=7, direct=None, oracle=None,
+             reference=None, reference_sha256=None):
     """Run the same fixtures and independent labels against paired variants."""
     if type(repeats) is not int or not 1 <= repeats <= 25:
         raise Invalid("repeats must be between 1 and 25")
+    if (reference is None) != (reference_sha256 is None) or (
+        reference is not None and (not callable(reference) or not is_digest(reference_sha256))
+    ):
+        raise Invalid("a direct baseline requires a callable and an exact SHA-256 commitment")
     candidate, baseline = compile_plan(artifact)
     validate_suite(suite, baseline.name)
     reference = prepare(baseline)
@@ -148,6 +153,11 @@ def evaluate(artifact, suite, *, trace=None, repeats=7, direct=None, oracle=None
                 "without_fallback": optimized}
     variant_hashes = {"baseline": artifact["manifest"]["baseline_sha256"],
                       "candidate": artifact["manifest"]["candidate_sha256"]}
+    if reference is not None:
+        variants["original"] = variants["baseline"]
+        variants["baseline"] = reference
+        variant_hashes["original"] = variant_hashes["baseline"]
+        variant_hashes["baseline"] = reference_sha256
     if trace is not None:
         for stop in range(1, len(PASSES)):
             selected = PASSES[:stop]

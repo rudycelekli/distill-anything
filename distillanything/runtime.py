@@ -1,6 +1,7 @@
 """Bounded execution and redacted trace capture for registered pure operations."""
 from dataclasses import dataclass
 from time import perf_counter_ns
+from unicodedata import normalize
 
 from .codec import MAX_INPUT, Invalid, decode, digest, encode
 from .ir import Node
@@ -9,6 +10,7 @@ RUNTIME = "python-pure-v1"
 TEXT_STEPS = {
     "strip": str.strip,
     "lower": str.lower,
+    "nfc": lambda value: normalize("NFC", value),
     "line_endings": lambda value: value.replace("\r\n", "\n").replace("\r", "\n"),
 }
 

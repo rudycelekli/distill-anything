@@ -1,0 +1,48 @@
+name: Public NFC holdout
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-holdout:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+      - name: Wait for the committed public round
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import time
+          plan = json.loads(Path("experiments/unicode-nfc/freeze.json").read_bytes())
+          delay = 1692803367 + 3 * (plan["round"] - 1) + 3 - time.time()
+          if delay > 240:
+              raise SystemExit("Round is outside the workflow's wait budget")
+          if delay > 0:
+              time.sleep(delay)
+          PY
+      - name: Run the comparison and independent label checks
+        run: |
+          mkdir evidence
+          python -m experiments.unicode_nfc experiments/unicode-nfc/freeze.json evidence/public-nfc.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("evidence/public-nfc.json").read_bytes())
+          print("Decision:", report["decision"])
+          print("Holdout groups:", report["holdout_groups"], "shift groups:", report["shift_groups"])
+          for name, item in report["cost_summary"].items():
+              print(name, "accepted:", item["accepted"])
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: public-nfc
+          path: evidence/public-nfc.json
+          retention-days: 30

@@ -27,7 +27,12 @@ def _pin(document, expected):
 
 
 def _policy(policy):
-    fields(policy, "version profile artifact_sha256 suite_sha256 oracle_source_sha256 oracle")
+    names = "version profile artifact_sha256 suite_sha256 oracle_source_sha256 oracle"
+    if type(policy) is dict and "baseline_sha256" in policy:
+        names += " baseline_sha256"
+    fields(policy, names)
+    if "baseline_sha256" in policy:
+        _require_digest(policy["baseline_sha256"])
     if (type(policy["version"]) is not int or policy["version"] != 1
             or type(policy["profile"]) is not str or policy["profile"] not in PROFILES):
         raise Invalid("unsupported qualification policy")
@@ -50,6 +55,10 @@ def _collect(report, policy):
     for key in ("artifact_sha256", "suite_sha256", "oracle_source_sha256", "oracle"):
         if report.get(key) != policy[key]:
             raise Invalid("report does not match qualification policy")
+    if "baseline_sha256" in policy:
+        variants = report.get("variant_hashes")
+        if type(variants) is not dict or variants.get("baseline") != policy["baseline_sha256"]:
+            raise Invalid("report baseline does not match qualification policy")
     _require_digest(report.get("rollback_sha256"))
     repeats = report.get("repeats")
     if type(repeats) is not int or not 1 <= repeats <= 25:

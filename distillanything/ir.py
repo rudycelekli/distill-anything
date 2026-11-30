@@ -12,7 +12,7 @@ OPS = {
     "string_steps": ("text", "text"),
     "bundle": ("text", "record"),
 }
-STEPS = frozenset({"strip", "lower", "line_endings"})
+STEPS = frozenset({"strip", "lower", "line_endings", "nfc"})
 ID = re.compile(r"[a-z][a-z0-9_]{0,47}\Z")
 
 
