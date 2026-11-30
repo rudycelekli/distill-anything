@@ -70,10 +70,14 @@ def load(path, *, limit=MAX_DOCUMENT):
 
 def write_new(path, value):
     """Publish a complete file atomically without replacing an existing path."""
+    write_new_bytes(path, encode(value) + b"\n")
+
+
+def write_new_bytes(path, data):
+    """Publish complete bytes atomically without replacing an existing path."""
     from tempfile import mkstemp
 
     destination = Path(path)
-    data = encode(value) + b"\n"
     descriptor, temporary = mkstemp(dir=destination.parent, prefix=".distill-")
     try:
         with os.fdopen(descriptor, "wb") as stream:

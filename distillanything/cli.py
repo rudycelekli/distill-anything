@@ -58,6 +58,8 @@ def _parser():
         if name == "demo":
             command.add_argument("--output-dir", help="save evidence in a new directory")
             command.add_argument("--repeats", type=int, default=3)
+            command.add_argument("--format", choices=("auto", "json", "text"), default="auto",
+                                 help="text on a terminal and JSON in pipelines by default")
         if name == "compile":
             command.add_argument("--passes", choices=PASSES, nargs="*", default=PASSES)
         if name == "evaluate":
@@ -135,6 +137,12 @@ def main(argv=None):
         result, code = _dispatch(args)
         if args.output:
             write_new(args.output, result)
+        elif args.command == "demo" and (
+            args.format == "text" or (args.format == "auto" and sys.stdout.isatty())
+        ):
+            from .demo_report import render_text
+
+            sys.stdout.buffer.write(render_text(result).encode("utf-8"))
         else:
             sys.stdout.buffer.write(encode(result) + b"\n")
     except (Invalid, OSError) as exc:

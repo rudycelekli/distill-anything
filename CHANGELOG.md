@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0a2
+
+- Present a compact demo table at a terminal and preserve JSON for pipelines.
+- Save a standalone HTML report with holdout matches, local timing, and
+  example outputs alongside replayable demo artifacts.
+
 ## 0.5.0a1
 
 - Package the offline three-workload demo in the wheel and expose it as

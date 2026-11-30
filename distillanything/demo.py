@@ -4,9 +4,11 @@ import re
 from dataclasses import asdict
 from functools import partial
 from pathlib import Path
+from statistics import median
 
-from .codec import Invalid, digest, write_new
+from .codec import Invalid, digest, write_new, write_new_bytes
 from .compiler import compile_workflow, prepare_artifact
+from .demo_report import ARMS, render_html
 from .evaluate import evaluate
 from .ir import parse
 from .runtime import Outcome, capture
@@ -174,13 +176,17 @@ def run_demo(directory=None, *, repeats=3):
         overview[name] = {
             "cases": len(report["rows"]), "holdout_cases": len(holdout),
             "holdout_accepted": {arm: sum(row["runs"][arm]["accepted"] for row in holdout)
-                                for arm in ("baseline", "candidate", "direct")},
+                                for arm in ARMS},
+            "holdout_median_ns": {arm: median(row["runs"][arm]["median_ns"] for row in holdout)
+                                  for arm in ARMS},
             "decision": report["decision"],
             "example": asdict(prepare_artifact(artifact)(seed)),
             "passes": [entry["pass"] for entry in artifact["manifest"]["passes"]],
         }
+    summary = {"version": 1, "kind": "synthetic_offline_demo",
+               "decision": "REJECT" if any(row["decision"] == "REJECT" for row in index.values()) else "INCONCLUSIVE",
+               "evidence_directory": str(directory) if directory is not None else None, "families": overview}
     if directory is not None:
+        write_new_bytes(directory / "report.html", render_html(summary).encode("utf-8"))
         write_new(directory / "index.json", index)
-    return {"version": 1, "kind": "synthetic_offline_demo",
-            "decision": "REJECT" if any(row["decision"] == "REJECT" for row in index.values()) else "INCONCLUSIVE",
-            "evidence_directory": str(directory) if directory is not None else None, "families": overview}
+    return summary
