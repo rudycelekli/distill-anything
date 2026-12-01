@@ -6,7 +6,7 @@ recursive-include experiments *.py *.mjs *.json *.rs Cargo.toml Cargo.lock pypro
 recursive-include native *.rs Cargo.toml Cargo.lock
 recursive-include results *.json
 recursive-include schemas *.json
-include scripts/reproduce_release.py scripts/verify_release_assets.py
+include scripts/reproduce_release.py scripts/verify_release_assets.py scripts/verify_published_release.py
 prune experiments/native-webhook/target
 prune experiments/native-webhook-py/target
 prune experiments/rust-line-normalization/target

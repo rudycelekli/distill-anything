@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Verify distribution bytes and PyPI publisher signatures against an exact published release.
+
 - Report which webhook aliases are still in use across a sampled JSONL log.
 
 - Time baseline calls without outcome validation and verify the reference file type after opening.

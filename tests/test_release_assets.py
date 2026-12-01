@@ -4,13 +4,46 @@ from pathlib import Path
 import tarfile
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
+import json
 
 from scripts.reproduce_release import _archive_contents, _export, _match_assets, _normalize_source
 from scripts.verify_release_assets import verify_assets
+from scripts.verify_published_release import PROJECT, REPOSITORY, verify
 
 
 class ReleaseAssetsTest(unittest.TestCase):
+    def test_public_verification_binds_both_registry_files_to_the_publisher_check(self):
+        tag, version, commit = "v0.5.0a5", "0.5.0a5", "a" * 40
+        base = f"https://github.com/{REPOSITORY}/releases/download/{tag}"
+        prefix = PROJECT.replace("-", "_") + "-" + version
+        files = {prefix + "-py3-none-any.whl": b"wheel", prefix + ".tar.gz": b"source"}
+        responses = {}
+        entries, checksums = [], []
+        for name, data in files.items():
+            checksum = sha256(data).hexdigest()
+            url = f"https://files.pythonhosted.org/packages/{name}"
+            entries.append({"filename": name, "url": url, "yanked": False, "digests": {"sha256": checksum}})
+            checksums.append(f"{checksum}  {name}\n")
+            responses[url] = responses[f"{base}/{name}"] = data
+            responses[f"https://pypi.org/integrity/{PROJECT}/{version}/{name}/provenance"] = b"provenance"
+        responses[base + "/SHA256SUMS"] = "".join(checksums).encode()
+        responses[f"https://pypi.org/pypi/{PROJECT}/{version}/json"] = json.dumps({"urls": entries}).encode()
+
+        with (patch("scripts.verify_published_release._download", side_effect=lambda url, limit: responses[url]),
+              patch("scripts.verify_published_release._verify_attestation") as attestation):
+            result = verify(tag, commit)
+            self.assertEqual(set(result["distributions"]), set(files))
+            self.assertEqual(attestation.call_count, 2)
+            for name, data in files.items():
+                attestation.assert_any_call(b"provenance", name, sha256(data).hexdigest(), tag, commit)
+            attestation.reset_mock()
+            responses[f"{base}/{entries[0]['filename']}"] = b"changed"
+            with self.assertRaisesRegex(ValueError, "public release bytes differ"):
+                verify(tag, commit)
+            attestation.assert_not_called()
+
     def test_archive_check_rejects_rechecksummed_content_changes(self):
         def wheel_file(path, content, compression=ZIP_STORED):
             with ZipFile(path, "w", compression=compression) as archive:

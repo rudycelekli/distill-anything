@@ -37,6 +37,27 @@ gh workflow run test.yml --ref main \
   -f wheel_sha256=18b1487874b6ca079b4f7ec9e84edd62ec7434a249fce1f6159e23fa77d4dfc4
 ```
 
+## Verify public bytes and publisher signatures
+
+Run the read-only verification against a published tag and the full commit
+SHA from a trusted release record. It checks both distributions against
+the published registry digests, the GitHub release bytes, and the GitHub
+checksum manifest. It also verifies PyPI's publish attestations against
+the repository, publishing workflow, tag ref, and source commit. The tool
+runs in a separate verification environment.
+[PyPI attestation verification](https://docs.pypi.org/attestations/consuming-attestations/)
+
+```sh
+python -m pip install pypi-attestations==0.0.32 sigstore==4.6.0
+python scripts/verify_published_release.py v0.5.0a5 \
+  --commit eb7de8ff5d68e32f6cd67a3e3433f1cb8caeb50c
+```
+
+The same check is available as the **Verify published release** GitHub
+workflow. It emits a JSON receipt only after both files verify. The
+published alpha passed this check for both distributions.
+[Public verification receipt](../results/releases/0.5.0a5-provenance.json)
+
 ## Rebuild from the source distribution
 
 The Python 3.14 CI jobs on Linux, macOS, and Windows build both
