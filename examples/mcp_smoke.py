@@ -69,6 +69,7 @@ async def main():
         spec["version"] = 0
         response = await session.call_tool("prepare_webhook", {"spec": spec})
         assert response.structuredContent["status"] == "error" and "artifact" not in response.structuredContent
+        assert response.structuredContent["pointer"] == "/version"
         response = await session.call_tool("validate_workflow", {"workflow": source.document()})
         assert not response.isError and response.structuredContent["status"] == "ok"
         response = await session.call_tool("run_artifact", {"artifact": artifact, "input_text": text})

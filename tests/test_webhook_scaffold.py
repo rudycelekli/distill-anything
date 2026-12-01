@@ -17,6 +17,56 @@ SPEC = Path(__file__).resolve().parents[1] / "examples/workflows/webhook-scaffol
 
 
 class WebhookScaffoldTest(unittest.TestCase):
+    def test_scaffold_points_to_invalid_spec_members_and_redacts_summary(self):
+        key = "private~key/name"
+        spec = {"version": 1, "name": "diagnostics",
+                "fields": {key: {"pointer": "/flag", "steps": [], "type": "boolean"}},
+                "examples": [{"id": "private_case", "input": {"flag": True}, "expected": {key: True}}]}
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "spec.json"
+            target = Path(temp) / "never-exported"
+            command = [sys.executable, "-m", "distillanything", "scaffold-webhook", str(path),
+                       "--output-dir", str(target)]
+            errors = [
+                ("selector", {"pointer": "/bad~escape", "steps": []}, "/fields/private~0key~1name/pointer"),
+                ("selector", {"pointer": "/flag"}, "/fields/private~0key~1name/steps"),
+                ("selector", {"pointer": "/flag", "steps": ["strip", "unknown"]},
+                 "/fields/private~0key~1name/steps/1"),
+                ("case", {"id": "private_case", "input": {}, "expected": {key: 1}},
+                 "/examples/0/expected/private~0key~1name"),
+                ("case", {"id": "private_case", "input": "é" * (MAX_INPUT // 2 + 1), "expected": {key: True}},
+                 "/examples/0/input"),
+            ]
+            for part, update, pointer in errors:
+                with self.subTest(pointer=pointer):
+                    draft = json.loads(json.dumps(spec))
+                    if part == "selector":
+                        draft["fields"][key] = update
+                    else:
+                        draft["examples"][0] = update
+                    path.write_text(json.dumps(draft), encoding="utf-8")
+                    result = subprocess.run(command, capture_output=True)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(json.loads(result.stderr)["pointer"], pointer)
+                    self.assertEqual(result.stdout, b"")
+                    self.assertFalse(target.exists())
+            draft = json.loads(json.dumps(spec))
+            draft["fields"][key]["default"] = "private_default"
+            path.write_text(json.dumps(draft), encoding="utf-8")
+            summary = subprocess.run(command + ["--summary"], capture_output=True)
+            self.assertEqual(summary.returncode, 2)
+            self.assertNotIn("pointer", json.loads(summary.stderr))
+            self.assertNotIn(b"private", summary.stderr)
+            profile = subprocess.run([sys.executable, "-m", "distillanything", "profile-webhook", str(path)],
+                                     input=b"", capture_output=True)
+            self.assertEqual(profile.returncode, 2)
+            self.assertEqual(json.loads(profile.stderr)["pointer"], "/fields/private~0key~1name/default")
+
+            spec["examples"].append(spec["examples"][0])
+            path.write_text(json.dumps(spec), encoding="utf-8")
+            result = subprocess.run(command, capture_output=True)
+            self.assertEqual(json.loads(result.stderr)["pointer"], "/examples/1/id")
+
     def test_profile_webhook_counts_selector_outcomes_and_invalid_rows(self):
         spec = {"version": 1, "name": "profile", "examples": [],
                 "fields": {

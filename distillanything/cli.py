@@ -298,7 +298,7 @@ def main(argv=None):
     except (Invalid, OSError) as exc:
         message = str(exc) if isinstance(exc, Invalid) else (exc.strerror or "I/O failure")
         error = {"status": "error", "reason": message}
-        if isinstance(exc, WorkflowValidationError):
+        if isinstance(exc, WorkflowValidationError) and not (args.command == "scaffold-webhook" and args.summary):
             error["pointer"] = exc.pointer
         sys.stderr.buffer.write(encode(error) + b"\n")
         return 2

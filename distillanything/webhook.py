@@ -4,10 +4,12 @@ from importlib.resources import files
 
 from .batch import _evaluate_raw, _input_lines
 from .catalog import export_workflow
-from .codec import MAX_DOCUMENT, Invalid, encode, fields
+from .codec import MAX_DOCUMENT, Invalid, encode
 from .compiler import compile_workflow, prepare_artifact
 from .evaluate import validate_suite
-from .ir import MAX_ARGUMENT_LENGTH, MAX_NODES, MAX_STEPS, STEPS, Node, Workflow, parse, pointer_tokens
+from .ir import (
+    MAX_ARGUMENT_LENGTH, MAX_NODES, MAX_STEPS, STEPS, Node, Workflow, WorkflowValidationError, parse, pointer_tokens,
+)
 from .runtime import Outcome, _json_object, _json_pointer_value, check_input, execute
 
 
@@ -23,14 +25,29 @@ def webhook_template():
     return files("distillanything").joinpath("webhook-template.json").read_bytes()
 
 
+def _member_path(parent, key):
+    return f"{parent}/" + key.replace("~", "~0").replace("/", "~1")
+
+
+def _spec_fields(value, path, required, optional=()):
+    if type(value) is not dict or any(type(key) is not str for key in value):
+        raise WorkflowValidationError("expected an object with string keys", path)
+    required = set(required)
+    missing = required - value.keys()
+    if missing:
+        raise WorkflowValidationError("required member is missing", _member_path(path, min(missing)))
+    extra = value.keys() - required - set(optional)
+    if extra:
+        raise WorkflowValidationError("unexpected member", _member_path(path, min(extra)))
+
+
 def _walk_fields(value, pointer):
     if len(pointer) > MAX_ARGUMENT_LENGTH:
         return
     kind = type(value)
     if kind is dict:
         for key in sorted(value):
-            token = key.replace("~", "~0").replace("/", "~1")
-            yield from _walk_fields(value[key], f"{pointer}/{token}")
+            yield from _walk_fields(value[key], _member_path(pointer, key))
     elif kind is list:
         for index, child in enumerate(value):
             yield from _walk_fields(child, f"{pointer}/{index}")
@@ -52,39 +69,46 @@ def inspect_webhook(text):
 
 def _workflow(name, mapping):
     if type(mapping) is not dict or not 1 <= len(mapping) <= MAX_NODES - 2:
-        raise Invalid("fields must map one or more output keys to selectors")
+        raise WorkflowValidationError("fields must map one or more output keys to selectors", "/fields")
+    if any(type(key) is not str for key in mapping):
+        raise WorkflowValidationError("output keys must be strings", "/fields")
     nodes = [Node("source", "json_object", ("input",), ())]
     outputs = []
     for index, (key, selector) in enumerate(sorted(mapping.items())):
         if not 1 <= len(key) <= MAX_ARGUMENT_LENGTH:
-            raise Invalid("output key length is outside the workflow limit")
-        optional = [option for option in ("type", "default") if type(selector) is dict and option in selector]
-        fields(selector, " ".join(("pointer", "steps", *optional)))
+            raise WorkflowValidationError("output key length is outside the workflow limit", "/fields")
+        path = _member_path("/fields", key)
+        _spec_fields(selector, path, ("pointer", "steps"), ("type", "default"))
         pointer, steps = selector["pointer"], selector["steps"]
         kind = selector.get("type", "text")
         if type(kind) is not str or kind not in _FIELD_TYPES:
-            raise Invalid(f"unsupported selector type for output key {key!r}")
+            raise WorkflowValidationError("unsupported selector type", path + "/type")
         op, expected_type = _FIELD_TYPES[kind]
         if type(pointer) is not str or len(pointer) > MAX_ARGUMENT_LENGTH:
-            raise Invalid(f"invalid JSON Pointer for output key {key!r}")
+            raise WorkflowValidationError("invalid JSON Pointer", path + "/pointer")
         try:
             pointer_tokens(pointer)
         except Invalid as exc:
-            raise Invalid(f"invalid JSON Pointer for output key {key!r}: {exc}") from exc
-        if (type(steps) is not list or len(steps) > MAX_STEPS
-                or any(type(step) is not str or step not in STEPS for step in steps)):
-            raise Invalid(f"invalid normalization steps for output key {key!r}")
+            raise WorkflowValidationError(f"invalid JSON Pointer ({exc})", path + "/pointer") from exc
+        if type(steps) is not list or len(steps) > MAX_STEPS:
+            raise WorkflowValidationError("invalid normalization steps", path + "/steps")
+        for step_index, step in enumerate(steps):
+            if type(step) is not str or step not in STEPS:
+                raise WorkflowValidationError("unsupported normalization step", f"{path}/steps/{step_index}")
         if kind != "text" and steps:
-            raise Invalid(f"normalization steps require a text selector for output key {key!r}")
+            raise WorkflowValidationError("normalization steps require a text selector", path + "/steps")
         output = f"field_{index}"
         config = (pointer,)
         if "default" in selector:
             default = selector["default"]
             if type(default) is not expected_type:
-                raise Invalid(f"invalid {kind} default for output key {key!r}")
-            literal = default if kind == "text" else encode(default).decode("ascii")
+                raise WorkflowValidationError(f"invalid {kind} default", path + "/default")
+            try:
+                literal = default if kind == "text" else encode(default).decode("ascii")
+            except Invalid as exc:
+                raise WorkflowValidationError(f"invalid {kind} default", path + "/default") from exc
             if len(literal) > MAX_ARGUMENT_LENGTH:
-                raise Invalid(f"invalid {kind} default for output key {key!r}")
+                raise WorkflowValidationError(f"invalid {kind} default", path + "/default")
             config += (literal,)
         nodes.append(Node(output, op, ("source",), config))
         if steps:
@@ -93,7 +117,7 @@ def _workflow(name, mapping):
             output = normalized
         outputs.append(output)
     if len(nodes) + 1 > MAX_NODES:
-        raise Invalid("field mappings and normalizations exceed the workflow operation budget")
+        raise WorkflowValidationError("field mappings and normalizations exceed the workflow operation budget", "/fields")
     nodes.append(Node("result", "bundle", tuple(outputs), tuple(sorted(mapping))))
     return parse(Workflow(name, tuple(nodes), "result", "none").document())
 
@@ -144,33 +168,53 @@ def profile_webhook(spec, source):
 
 def _development_suite(workflow, mapping, examples):
     if type(examples) is not list or not 1 <= len(examples) <= MAX_WEBHOOK_EXAMPLES:
-        raise Invalid("examples must be a list of 1 to 2000 labeled cases")
+        raise WorkflowValidationError("examples must be a list of 1 to 2000 labeled cases", "/examples")
     rows = []
+    ids = set()
     types = {key: _FIELD_TYPES[selector.get("type", "text")][1] for key, selector in mapping.items()}
-    for example in examples:
-        fields(example, "id input expected")
+    for index, example in enumerate(examples):
+        path = f"/examples/{index}"
+        _spec_fields(example, path, ("id", "input", "expected"))
         ident, payload, expected = example["id"], example["input"], example["expected"]
+        if type(ident) is not str or not 1 <= len(ident) <= 96:
+            raise WorkflowValidationError("case ID must be a string of 1 to 96 characters", path + "/id")
+        if ident in ids:
+            raise WorkflowValidationError("duplicate case ID", path + "/id")
+        ids.add(ident)
         if type(payload) not in (dict, str):
-            raise Invalid("example input must be a JSON object or raw JSON text")
-        if expected is not None and (type(expected) is not dict or expected.keys() != mapping.keys()
-                                     or any(type(value) is not types[key] for key, value in expected.items())):
-            raise Invalid("expected must contain the mapped output keys with their declared types, or be null")
-        value = payload if type(payload) is str else json.dumps(
-            payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            raise WorkflowValidationError("example input must be a JSON object or raw JSON text", path + "/input")
+        if expected is not None:
+            if type(expected) is not dict or expected.keys() != mapping.keys():
+                raise WorkflowValidationError("expected must contain the mapped output keys, or be null",
+                                              path + "/expected")
+            for key in types:
+                if type(expected[key]) is not types[key]:
+                    raise WorkflowValidationError("expected output values must have their declared types",
+                                                  _member_path(path + "/expected", key))
+        try:
+            value = payload if type(payload) is str else json.dumps(
+                payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            check_input(value)
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise WorkflowValidationError("example input must be valid UTF-8 text within the byte budget",
+                                          path + "/input") from exc
         rows.append({"id": ident, "cluster": ident, "split": "development", "input": value,
                      "expected": expected, "critical": False, "supported": expected is not None})
     if not any(row["supported"] for row in rows):
-        raise Invalid("provide at least one example with a successful expected output")
+        raise WorkflowValidationError("provide at least one example with a successful expected output", "/examples")
     suite = {"version": 1, "workflow": workflow.name, "cases": rows}
     validate_suite(suite, workflow.name)
-    encode(suite, limit=MAX_DOCUMENT - 1)
+    try:
+        encode(suite, limit=MAX_DOCUMENT - 1)
+    except Invalid as exc:
+        raise WorkflowValidationError(str(exc), "/examples") from exc
     return suite
 
 
 def _parse_spec(spec):
-    fields(spec, "version name fields examples")
+    _spec_fields(spec, "", ("version", "name", "fields", "examples"))
     if type(spec["version"]) is not int or spec["version"] != 1:
-        raise Invalid("unsupported webhook scaffold version")
+        raise WorkflowValidationError("unsupported webhook scaffold version", "/version")
     return _workflow(spec["name"], spec["fields"])
 
 

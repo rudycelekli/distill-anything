@@ -5,7 +5,7 @@ from typing import Any
 from .catalog import catalog, try_recipe
 from .codec import MAX_DOCUMENT, Invalid, decode, encode
 from .compiler import compile_plan
-from .ir import parse
+from .ir import WorkflowValidationError, parse
 from .runtime import run_workflow
 from .webhook import scaffold_webhook, webhook_template
 
@@ -44,6 +44,8 @@ def main():
             bounded = decode(encode(spec, limit=MAX_DOCUMENT))
             report, _ = scaffold_webhook(bounded, include_artifact=True)
             return report
+        except WorkflowValidationError as exc:
+            return {"status": "error", "reason": str(exc), "pointer": exc.pointer}
         except Invalid as exc:
             return {"status": "error", "reason": str(exc)}
 

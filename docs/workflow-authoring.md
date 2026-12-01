@@ -153,7 +153,11 @@ field or malformed JSON. Include at least one successful example.
 All cases must match in both the original and compiled runtimes before
 export. A mismatch exits with code 4 and names the failing cases and
 differing output fields without printing payloads or values. Invalid specs
-exit with code 2. An export creates a new directory
+exit with code 2 and report a JSON Pointer to the invalid member, such as
+`/fields/draft/default` or `/examples/1/expected/number`. The MCP
+`prepare_webhook` tool returns the same pointer. The `--summary` flag
+suppresses pointers so spec member names stay local. An export creates a
+new directory
 with `workflow.json`, `artifact.json`, `checks.json`, `inputs.jsonl`,
 and `suite.json`. The sample batch above exits with code 3 because its
 third row is an expected refusal. Keep exported inputs and labels private

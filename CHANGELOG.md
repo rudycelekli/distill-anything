@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Point to invalid webhook spec members in CLI and MCP diagnostics.
+
 - Profile webhook mappings across unlabeled JSON Lines with aggregate counts
   for present, defaulted, missing, and incompatible fields.
 
