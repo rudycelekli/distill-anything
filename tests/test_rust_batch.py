@@ -13,8 +13,8 @@ import unittest
 from unittest.mock import patch
 
 from distillanything.batch import MAX_RECORD_BYTES
-from distillanything.codec import MAX_INPUT, Invalid, encode, new_output, write_new
-from distillanything.compare_batch import compare_batch
+from distillanything.codec import MAX_INPUT, Invalid, digest, encode, new_output, write_new
+from distillanything.compare_batch import compare_batch, verify_batch_receipt
 from distillanything.compiler import compile_workflow, prepare_artifact
 from distillanything.ir import parse
 from distillanything.rust_batch import stream_rust_batch
@@ -117,6 +117,37 @@ class RustBatchParityTest(unittest.TestCase):
         self.assertEqual((receipt["status"], receipt["records"], receipt["batch_exit_code"]), ("match", 3, 3))
         self.assertEqual({name: len(rows) for name, rows in receipt["round_wall_ns"].items()},
                          {"python": 3, "rust": 3})
+        receipt_path = self.root / "receipt.json"
+        write_new(receipt_path, receipt)
+        verify = [sys.executable, "-m", "distillanything", "verify-batch-receipt",
+                  str(receipt_path), str(self.artifact), str(source), "--rust-binary", str(self.binary)]
+        replay = subprocess.run(verify + ["--receipt-sha256", digest(receipt)],
+                                capture_output=True, timeout=30, check=True)
+        proof = json.loads(replay.stdout)
+        self.assertEqual((proof["status"], proof["batch_exit_code"], proof["records"]), ("verified", 3, 3))
+        self.assertEqual(proof["output_sha256"], receipt["output_sha256"])
+        wrong_worker = self.root / "other-worker"
+        wrong_worker.write_bytes(b"mismatched binary")
+        with patch("distillanything.compare_batch.verify_worker") as launch:
+            with self.assertRaisesRegex(Invalid, "Rust worker does not match"):
+                verify_batch_receipt(receipt_path, self.artifact, source, wrong_worker)
+            launch.assert_not_called()
+        receipt["output_sha256"] = "0" * 64
+        receipt_path.write_bytes(encode(receipt))
+        replay = subprocess.run(verify, capture_output=True, timeout=30)
+        self.assertEqual(replay.returncode, 4)
+        self.assertEqual(json.loads(replay.stdout)["status"], "mismatch")
+        receipt["median_wall_ns"]["python"] += 1
+        receipt_path.write_bytes(encode(receipt))
+        with self.assertRaisesRegex(Invalid, "median differs"):
+            verify_batch_receipt(receipt_path, self.artifact, source, self.binary)
+        receipt["median_wall_ns"]["python"] -= 1
+        receipt_path.write_bytes(encode(receipt))
+        source.write_bytes(b'"different"\n')
+        with patch("distillanything.compare_batch.verify_worker") as launch:
+            with self.assertRaisesRegex(Invalid, "JSONL input does not match"):
+                verify_batch_receipt(receipt_path, self.artifact, source, self.binary)
+            launch.assert_not_called()
 
     def _compare_stdout(self, source, *, status):
         python = subprocess.run(self._command(), input=source, capture_output=True, timeout=30)

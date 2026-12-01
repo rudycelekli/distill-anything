@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Replay a matching Python/Rust comparison receipt with
+  `verify-batch-receipt` to check its file identities and exact outputs.
+
 - Discover and prepare packaged recipes over MCP and replay them with an
   optional expected artifact SHA-256.
 

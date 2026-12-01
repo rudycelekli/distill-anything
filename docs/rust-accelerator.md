@@ -79,3 +79,31 @@ Repeating the same sample to 32,769 rows gave median cold CLI times of
 607 ms for Python and 232 ms for Rust. Both comparisons matched every
 output byte. [Three-row receipt](../results/runtime/compare-batch-small.json)
 · [32,769-row receipt](../results/runtime/compare-batch-large.json)
+
+## Replay a batch receipt
+
+Send the matching receipt, compiled artifact, JSONL file, and exact worker
+binary through a trusted channel. A build from the same source may have a
+different binary SHA-256. If the artifact requires a trace, include the
+matching trace.
+
+```sh
+distill-workflows verify-batch-receipt comparison.json normalization.artifact.json \
+  examples/workflows/normalize-lines.input.jsonl \
+  --rust-binary native/line-normalization/target/release/distill-jsonl-worker \
+  -o verification.json
+```
+
+The verifier checks the receipt's timing arithmetic and the artifact, input,
+and worker identities before replay. It runs both backends once, checks
+their full output bytes and exit codes, and compares the output digest,
+exit code, and record count with the original receipt. Pass
+`--receipt-sha256` with an independently shared canonical digest to check
+the receipt itself. A replay mismatch returns 4. Invalid data or mismatched
+input identities return 2.
+
+Verification establishes output reproduction and internal consistency.
+Historical timings are observations from the original machine. Use
+`compare-batch` to measure speed on another host.
+[Three-row replay verification](../results/runtime/compare-batch-small-verification.json)
+· [32,769-row replay verification](../results/runtime/compare-batch-large-verification.json)
