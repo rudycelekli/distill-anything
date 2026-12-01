@@ -187,10 +187,15 @@
             "properties": {
               "config": {
                 "minItems": 1,
-                "maxItems": 1,
-                "items": {
-                  "pattern": "^/(?:[^~]|~[01])*(?![\\s\\S])"
-                }
+                "maxItems": 2,
+                "prefixItems": [
+                  {
+                    "pattern": "^/(?:[^~]|~[01])*(?![\\s\\S])"
+                  },
+                  {
+                    "pattern": "^(?:0|-?[1-9][0-9]*)(?![\\s\\S])"
+                  }
+                ]
               },
               "args": {
                 "maxItems": 1
@@ -213,10 +218,18 @@
             "properties": {
               "config": {
                 "minItems": 1,
-                "maxItems": 1,
-                "items": {
-                  "pattern": "^/(?:[^~]|~[01])*(?![\\s\\S])"
-                }
+                "maxItems": 2,
+                "prefixItems": [
+                  {
+                    "pattern": "^/(?:[^~]|~[01])*(?![\\s\\S])"
+                  },
+                  {
+                    "enum": [
+                      "false",
+                      "true"
+                    ]
+                  }
+                ]
               },
               "args": {
                 "maxItems": 1

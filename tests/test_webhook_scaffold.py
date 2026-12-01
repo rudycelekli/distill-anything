@@ -154,3 +154,40 @@ class WebhookScaffoldTest(unittest.TestCase):
         spec["fields"]["draft"]["steps"] = ["strip"]
         with self.assertRaisesRegex(Invalid, "require a text selector"):
             scaffold_webhook(spec)
+
+    def test_typed_defaults_cover_absent_keys_and_array_positions(self):
+        spec = {
+            "version": 1, "name": "typed_defaults",
+            "fields": {
+                "number": {"pointer": "/numbers/0", "type": "integer", "steps": [], "default": 0},
+                "draft": {"pointer": "/draft", "type": "boolean", "steps": [], "default": False},
+            },
+            "examples": [
+                {"id": "missing", "input": {"numbers": []}, "expected": {"number": 0, "draft": False}},
+                {"id": "present", "input": {"numbers": [-2], "draft": True}, "expected": {"number": -2, "draft": True}},
+                {"id": "null", "input": {"draft": None}, "expected": None},
+                {"id": "wrong_draft", "input": {"draft": 0}, "expected": None},
+                {"id": "wrong_number", "input": {"numbers": [False]}, "expected": None},
+                {"id": "bad_path", "input": {"numbers": 0}, "expected": None},
+            ],
+        }
+        with TemporaryDirectory() as temp:
+            bundle = Path(temp) / "bundle"
+            report, code = scaffold_webhook(spec, bundle)
+            self.assertEqual((report["status"], code), ("match", 0))
+            source = Path(temp) / "events.jsonl"
+            source.write_bytes(b'{"numbers":[]}\n{"numbers":[-2],"draft":true}\n')
+            run = subprocess.run([sys.executable, "-m", "distillanything", "run-batch",
+                                  str(bundle / "artifact.json"), str(source), "--input-format", "raw"],
+                                 capture_output=True, check=True)
+            self.assertEqual([json.loads(line)["value"] for line in run.stdout.splitlines()],
+                             [{"number": 0, "draft": False}, {"number": -2, "draft": True}])
+
+        for key, bad in (("number", False), ("number", 2.0), ("number", 10**128), ("draft", 0)):
+            with self.subTest(key=key, default=bad):
+                selector = spec["fields"][key]
+                valid = selector["default"]
+                selector["default"] = bad
+                with self.assertRaisesRegex(Invalid, "invalid .* default"):
+                    scaffold_webhook(spec)
+                selector["default"] = valid

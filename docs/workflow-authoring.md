@@ -109,7 +109,19 @@ inconclusive result.
 Add `"type": "integer"` or `"type": "boolean"` to preserve those JSON
 types. Use `"steps": []` for these selectors. A boolean is distinct from
 an integer, and an integer is distinct from a string or a decimal value.
-Integer and boolean fields require the specified value to be present.
+Supply an optional `default` of the same JSON type to handle missing
+values. For example, a pull request's missing draft flag can default to
+`false`.
+
+```json
+{"pointer": "/pull_request/draft", "type": "boolean", "steps": [], "default": false}
+```
+
+In an exported workflow, boolean and integer defaults appear as literal
+strings in `config`. Their canonical spelling can be up to 128 characters.
+Deploy the runtime from the same or a newer release when using these defaults.
+Present nulls, wrong types, and invalid traversal produce an inconclusive
+result even when a default is supplied.
 [Typed pull-request template](../distillanything/webhook-template.json)
 
 Each example supplies a unique `id`, an `input` object or raw JSON text,

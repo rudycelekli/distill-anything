@@ -2,7 +2,7 @@
 import re
 from dataclasses import dataclass
 
-from .codec import Invalid, fields
+from .codec import Invalid, decode, encode, fields
 
 VERSION = 1
 MAX_NODES = 64
@@ -18,6 +18,7 @@ OPS = {
     "bundle": ("scalar", "record"),
 }
 SCALAR_TYPES = frozenset({"text", "integer", "boolean"})
+POINTER_TYPES = {"json_text_at": str, "json_integer_at": int, "json_boolean_at": bool}
 STEPS = frozenset({"strip", "lower", "line_endings", "nfc"})
 ID = re.compile(r"[a-z][a-z0-9_]{0,47}\Z")
 _BAD_POINTER_ESCAPE = re.compile(r"~(?![01])")
@@ -36,6 +37,19 @@ def pointer_tokens(pointer):
     if not pointer.startswith("/") or _BAD_POINTER_ESCAPE.search(pointer):
         raise Invalid("expected a non-root JSON Pointer with valid ~0 and ~1 escapes")
     return tuple(token.replace("~1", "/").replace("~0", "~") for token in pointer[1:].split("/"))
+
+
+def pointer_default(op, config):
+    """Read the optional scalar default from the string-based IR configuration."""
+    if len(config) == 1:
+        return None
+    literal = config[1]
+    if op == "json_text_at":
+        return literal
+    value = decode(literal)
+    if type(value) is not POINTER_TYPES[op] or encode(value).decode("ascii") != literal:
+        raise Invalid("expected a canonical JSON scalar of the selector type")
+    return value
 
 
 def _fields_at(value, names, pointer):
@@ -115,16 +129,18 @@ def parse(value):
             raise WorkflowValidationError("invalid JSON parser configuration", pointer + "/config")
         if op == "text_field" and (len(config) != 1 or not config[0]):
             raise WorkflowValidationError("text field requires one key", pointer + "/config")
-        if op in ("json_text_at", "json_integer_at", "json_boolean_at"):
-            allowed_length = (1, 2) if op == "json_text_at" else (1,)
-            if len(config) not in allowed_length:
-                description = " and optional text default" if op == "json_text_at" else ""
-                raise WorkflowValidationError(f"{op} requires a JSON Pointer{description}",
+        if op in POINTER_TYPES:
+            if len(config) not in (1, 2):
+                raise WorkflowValidationError(f"{op} requires a JSON Pointer and accepts an optional default",
                                               pointer + "/config")
             try:
                 pointer_tokens(config[0])
             except Invalid as exc:
                 raise WorkflowValidationError(str(exc), pointer + "/config/0") from exc
+            try:
+                pointer_default(op, config)
+            except Invalid as exc:
+                raise WorkflowValidationError(f"invalid {output_type} default", pointer + "/config/1") from exc
         if op == "string_steps" and (not 1 <= len(config) <= MAX_STEPS or not set(config) <= STEPS):
             raise WorkflowValidationError("unsupported string step", pointer + "/config")
         nodes.append(Node(ident, op, tuple(args), tuple(config), observed))

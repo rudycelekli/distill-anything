@@ -83,35 +83,71 @@
           ],
           "default": "text"
         },
-        "default": {
-          "type": "string",
-          "maxLength": 128
-        }
+        "default": {}
       },
-      "if": {
-        "required": [
-          "type"
-        ],
-        "properties": {
-          "type": {
-            "not": {
-              "const": "text"
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "text"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "default": {
+                "type": "string",
+                "maxLength": 128
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "integer"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "default": {
+                "type": "integer"
+              },
+              "steps": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "boolean"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "default": {
+                "type": "boolean"
+              },
+              "steps": {
+                "maxItems": 0
+              }
             }
           }
         }
-      },
-      "then": {
-        "properties": {
-          "steps": {
-            "maxItems": 0
-          }
-        },
-        "not": {
-          "required": [
-            "default"
-          ]
-        }
-      }
+      ]
     },
     "example": {
       "type": "object",

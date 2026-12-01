@@ -34,11 +34,7 @@ def _workflow(name, mapping):
         kind = selector.get("type", "text")
         if type(kind) is not str or kind not in _FIELD_TYPES:
             raise Invalid(f"unsupported selector type for output key {key!r}")
-        op, _ = _FIELD_TYPES[kind]
-        has_default = "default" in selector
-        default = selector.get("default")
-        if has_default and (type(default) is not str or len(default) > MAX_ARGUMENT_LENGTH):
-            raise Invalid(f"invalid text default for output key {key!r}")
+        op, expected_type = _FIELD_TYPES[kind]
         if type(pointer) is not str or len(pointer) > MAX_ARGUMENT_LENGTH:
             raise Invalid(f"invalid JSON Pointer for output key {key!r}")
         try:
@@ -48,10 +44,18 @@ def _workflow(name, mapping):
         if (type(steps) is not list or len(steps) > MAX_STEPS
                 or any(type(step) is not str or step not in STEPS for step in steps)):
             raise Invalid(f"invalid normalization steps for output key {key!r}")
-        if kind != "text" and (steps or has_default):
-            raise Invalid(f"normalization and defaults require a text selector for output key {key!r}")
+        if kind != "text" and steps:
+            raise Invalid(f"normalization steps require a text selector for output key {key!r}")
         output = f"field_{index}"
-        config = (pointer, default) if has_default else (pointer,)
+        config = (pointer,)
+        if "default" in selector:
+            default = selector["default"]
+            if type(default) is not expected_type:
+                raise Invalid(f"invalid {kind} default for output key {key!r}")
+            literal = default if kind == "text" else encode(default).decode("ascii")
+            if len(literal) > MAX_ARGUMENT_LENGTH:
+                raise Invalid(f"invalid {kind} default for output key {key!r}")
+            config += (literal,)
         nodes.append(Node(output, op, ("source",), config))
         if steps:
             normalized = f"normalized_{index}"

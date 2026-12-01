@@ -64,6 +64,20 @@ class JsonPointerTest(unittest.TestCase):
                 self.assertEqual((actual.status, actual.value), ("ok", expected))
                 self.assertEqual(inspect_workflow(workflow, trace)["output"]["type"], "text")
 
+    def test_typed_default_config_requires_canonical_literals(self):
+        graph = pointer_graph("/value")
+        node = graph["nodes"][1]
+        for op, literals in (
+            ("json_integer_at", ("true", "0.0", "0e0", "-0", " 0", "0\n", "null")),
+            ("json_boolean_at", ("0", '"false"', "False", "false ", "null")),
+        ):
+            node["op"] = op
+            for literal in literals:
+                node["config"] = ["/value", literal]
+                with self.subTest(op=op, literal=literal), self.assertRaises(WorkflowValidationError) as error:
+                    parse(graph)
+                self.assertEqual(error.exception.pointer, "/nodes/1/config/1")
+
     def test_missing_invalid_index_and_nonstrings_are_refused(self):
         for pointer in ("/unknown", "/array/01", "/array/-", "/array/8", "/array/1", "/array/0/more"):
             workflow = parse(pointer_graph(pointer, fallback="baseline_once"))

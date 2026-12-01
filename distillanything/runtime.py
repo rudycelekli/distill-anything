@@ -5,7 +5,7 @@ from time import perf_counter_ns
 from unicodedata import normalize
 
 from .codec import MAX_INPUT, Invalid, decode, digest, encode
-from .ir import Node, pointer_tokens
+from .ir import POINTER_TYPES, Node, pointer_default, pointer_tokens
 
 RUNTIME = "python-pure-v1"
 TEXT_STEPS = {
@@ -16,7 +16,6 @@ TEXT_STEPS = {
 }
 
 _ARRAY_INDEX = re.compile(r"(?:0|[1-9][0-9]*)\Z")
-_POINTER_TYPES = {"json_text_at": str, "json_integer_at": int, "json_boolean_at": bool}
 _TYPE_NAMES = {str: "text", int: "integer", bool: "boolean"}
 
 @dataclass(frozen=True)
@@ -80,9 +79,9 @@ def _operate(node, values):
         return _json_object(value)
     if node.op == "text_field":
         return _text_field(value, node.config[0])
-    if node.op in _POINTER_TYPES:
-        return _json_pointer_value(value, pointer_tokens(node.config[0]), *node.config[1:],
-                                   expected_type=_POINTER_TYPES[node.op])
+    if node.op in POINTER_TYPES:
+        return _json_pointer_value(value, pointer_tokens(node.config[0]), pointer_default(node.op, node.config),
+                                   expected_type=POINTER_TYPES[node.op])
     if node.op == "bundle":
         return {key: values[arg] for key, arg in zip(node.config, node.args, strict=True)}
     for step in node.config:
@@ -149,10 +148,10 @@ def _bind(node, indexes):
     if node.op == "text_field":
         key = node.config[0]
         return lambda slots: _text_field(slots[position], key)
-    if node.op in _POINTER_TYPES:
+    if node.op in POINTER_TYPES:
         tokens = pointer_tokens(node.config[0])
-        default = node.config[1] if len(node.config) == 2 else None
-        expected_type = _POINTER_TYPES[node.op]
+        default = pointer_default(node.op, node.config)
+        expected_type = POINTER_TYPES[node.op]
         return lambda slots: _json_pointer_value(slots[position], tokens, default, expected_type=expected_type)
     if node.op == "bundle":
         pairs = tuple(zip(node.config, args, strict=True))

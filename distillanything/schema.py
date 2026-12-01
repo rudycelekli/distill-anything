@@ -15,8 +15,10 @@ def workflow_schema():
         "json_object": {"maxItems": 0},
         "text_field": {"minItems": 1, "maxItems": 1, "items": {"minLength": 1}},
         "json_text_at": {"minItems": 1, "maxItems": 2, "prefixItems": [pointer]},
-        "json_integer_at": {"minItems": 1, "maxItems": 1, "items": pointer},
-        "json_boolean_at": {"minItems": 1, "maxItems": 1, "items": pointer},
+        "json_integer_at": {"minItems": 1, "maxItems": 2,
+                            "prefixItems": [pointer, {"pattern": r"^(?:0|-?[1-9][0-9]*)(?![\s\S])"}]},
+        "json_boolean_at": {"minItems": 1, "maxItems": 2,
+                            "prefixItems": [pointer, {"enum": ["false", "true"]}]},
         "string_steps": {"minItems": 1, "maxItems": MAX_STEPS, "items": {"enum": sorted(STEPS)}},
         "bundle": {"minItems": 1, "uniqueItems": True, "items": {"minLength": 1}},
     }
@@ -88,10 +90,19 @@ def webhook_schema():
                     "pointer": {"type": "string", "pattern": _POINTER, "maxLength": MAX_ARGUMENT_LENGTH},
                     "steps": {"type": "array", "maxItems": MAX_STEPS, "items": {"enum": sorted(STEPS)}},
                     "type": {"enum": list(_FIELD_TYPES), "default": "text"},
-                    "default": {"type": "string", "maxLength": MAX_ARGUMENT_LENGTH},
+                    "default": {},
                 },
-                "if": {"required": ["type"], "properties": {"type": {"not": {"const": "text"}}}},
-                "then": {"properties": {"steps": {"maxItems": 0}}, "not": {"required": ["default"]}},
+                "allOf": [
+                    {
+                        "if": {"properties": {"type": {"const": "text"}}},
+                        "then": {"properties": {"default": {"type": "string", "maxLength": MAX_ARGUMENT_LENGTH}}},
+                    },
+                    *[
+                        {"if": {"required": ["type"], "properties": {"type": {"const": kind}}},
+                         "then": {"properties": {"default": {"type": kind}, "steps": {"maxItems": 0}}}}
+                        for kind in _FIELD_TYPES if kind != "text"
+                    ],
+                ],
             },
             "example": {
                 "type": "object", "additionalProperties": False, "required": ["id", "input", "expected"],
