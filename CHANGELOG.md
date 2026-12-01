@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Apply pinned evidence of zero per-attempt cost by arm and category when creating cost worksheets.
+
 - Show which parts of a batch result changed during workflow comparisons, with the first affected line for each part.
 
 - Draft a webhook spec from a local sample and explicitly selected fields, with the expected output left for the developer to label.

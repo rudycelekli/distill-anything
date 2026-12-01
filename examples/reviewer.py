@@ -21,24 +21,15 @@ def direct(text):
 
 def _observations(report, report_hash):
     assumptions = digest("synthetic reviewer rehearsal, no monetary evidence")
-    observations = cost_template(report, report_sha256=report_hash)
-    for row in report["rows"]:
-        attempts = observations["attempts"].get(row["id"])
-        if attempts is None:
-            continue
-        for name, rows in attempts.items():
-            arm = row["runs"][name]
-            usages = zip(arm["samples_ns"], arm["verification_samples_ns"], strict=True)
-            for index, (attempt, (execution, verification)) in enumerate(zip(rows, usages, strict=True)):
-                usage = execution + verification
-                attempt["costs"]["compute"] = {
-                    "kind": "rate", "unit": "nanosecond", "quantity": usage,
-                    "nanodollars_per_unit": {"numerator": 1, "denominator": 10_000},
-                    "rate_basis": "reference",
-                    "usage_sha256": digest([report_hash, row["id"], name, index, usage]),
-                    "rate_sha256": assumptions,
-                }
-    return observations
+    rate = {"nanodollars_per_unit": {"numerator": 1, "denominator": 10_000},
+            "rate_basis": "reference", "rate_sha256": assumptions}
+    timing = {"version": 1, **{arm: {"compute": rate, "verification": rate}
+                               for arm in ("baseline", "candidate")}}
+    local_only = digest("synthetic reviewer rehearsal runs both arms locally without tools or inference")
+    categories = {"inference": local_only, "tools": local_only}
+    zeros = {"version": 1, "report_sha256": report_hash, "baseline": categories, "candidate": categories}
+    return cost_template(report, report_sha256=report_hash, timing_rates=timing,
+                         timing_rates_sha256=digest(timing), zero_costs=zeros, zero_costs_sha256=digest(zeros))
 
 
 def rehearse(directory):

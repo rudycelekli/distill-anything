@@ -99,6 +99,35 @@ unknown, so the cost result remained incomplete and emitted no ledger.
 The conversion used the public macOS list rate and continuous prorating.
 [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
 
+### Record evidenced zero per-attempt costs
+
+If the same evidence establishes a zero per-attempt cost for every repeat
+and case in an arm, declare the category once. Use the canonical paired
+report digest and map each category to the digest of its underlying
+evidence. Leave categories with mixed or missing evidence out of this map
+and record any known costs individually.
+
+```json
+{
+  "version": 1,
+  "report_sha256": "<paired report SHA-256>",
+  "baseline": {"tools": "<zero-tools evidence SHA-256>"},
+  "candidate": {}
+}
+```
+
+```sh
+distill-workflows cost-template private/report.json \
+  --report-sha256 "$TRUSTED_REPORT_SHA256" \
+  --zero-costs private/zero-costs.json --zero-costs-sha256 "$TRUSTED_ZERO_COSTS_SHA256" \
+  -o private/observations.json
+```
+
+The declaration applies to the specified arm only. It works with timing
+rates when each arm and category has a single source. Shared allocations
+such as development or maintenance must still be recorded when applicable.
+Keep the declaration, underlying receipts, and report in reviewer custody.
+
 ### Review and build the ledger
 
 `distillanything.measurement.build_ledger` accepts the paired report and
@@ -188,8 +217,10 @@ independent review.
 In the synthetic reviewer rehearsal, a blank template covered 60
 attempts across 30 holdout cases. Passing it to `measure-costs` returned
 exit 3, listed all 600 unknown cost slots, and emitted no ledger.
-Generate the paired report with `python -m examples.reviewer DIR` to
-rehearse the same steps.
+Run `python -m examples.reviewer DIR` for the combined example. It records
+120 local-only inference and tool zeros, applies illustrative timing rates
+to 120 execution and verification slots, and leaves 360 slots unknown.
+The result is incomplete and emits no ledger.
 
 The helper validates scope, repeat coverage, commitments, and exact
 arithmetic. It cannot establish that supplied records are authentic,

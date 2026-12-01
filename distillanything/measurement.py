@@ -133,10 +133,32 @@ def _apply_timing_rates(attempts, holdout, report_sha256, rates, rates_sha256, r
                     }
 
 
-def cost_template(report, *, report_sha256, timing_rates=None, timing_rates_sha256=None):
-    """Create observations for every holdout attempt, optionally pricing wall timings."""
+def _apply_zero_costs(attempts, report_sha256, declarations, declarations_sha256):
+    _pinned(declarations, declarations_sha256)
+    fields(declarations, "version report_sha256 baseline candidate")
+    if (type(declarations["version"]) is not int or declarations["version"] != 1
+            or declarations["report_sha256"] != report_sha256):
+        raise Invalid("zero-cost declarations belong to a different paired report")
+    for variant in _VARIANTS:
+        categories = declarations[variant]
+        if type(categories) is not dict or not categories.keys() <= set(CATEGORIES):
+            raise Invalid("zero-cost declarations must identify recognized per-attempt categories")
+        for category, receipt in categories.items():
+            zero = {"kind": "zero", "evidence_sha256": _hash(receipt)}
+            for pair in attempts.values():
+                for attempt in pair[variant]:
+                    if attempt["costs"][category] is not None:
+                        raise Invalid("a cost category cannot be timed and declared zero for the same arm")
+                    attempt["costs"][category] = zero.copy()
+
+
+def cost_template(report, *, report_sha256, timing_rates=None, timing_rates_sha256=None,
+                  zero_costs=None, zero_costs_sha256=None):
+    """Create observations for every attempt, optionally pricing timings and recording evidenced zeros."""
     if (timing_rates is None) != (timing_rates_sha256 is None):
         raise Invalid("supply both the timing rates and their trusted commitment")
+    if (zero_costs is None) != (zero_costs_sha256 is None):
+        raise Invalid("supply both the zero-cost declarations and their trusted commitment")
     _pinned(report, report_sha256)
     holdout, repeats = _holdout(report)
     attempts = {
@@ -150,6 +172,8 @@ def cost_template(report, *, report_sha256, timing_rates=None, timing_rates_sha2
     }
     if timing_rates is not None:
         _apply_timing_rates(attempts, holdout, report_sha256, timing_rates, timing_rates_sha256, repeats)
+    if zero_costs is not None:
+        _apply_zero_costs(attempts, report_sha256, zero_costs, zero_costs_sha256)
     return {"version": 1, "report_sha256": report_sha256, "attempts": attempts, "allocations": []}
 
 

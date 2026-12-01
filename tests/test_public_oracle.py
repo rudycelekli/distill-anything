@@ -44,6 +44,7 @@ class PublicOracleTest(unittest.TestCase):
                 decision, costs = rehearse(directory)
             self.assertNotEqual(decision["decision"], "ACCEPT")
             self.assertIsNone(costs["ledger"])
+            self.assertEqual(costs["source_counts"], {"measured": 120, "illustrative": 120, "unknown": 360})
             report = load(directory / "report.json")
             lock = load(directory / "lock.json")
             self.assertEqual(report["oracle"]["name"], "exact-json")

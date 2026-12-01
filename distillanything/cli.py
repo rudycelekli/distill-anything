@@ -109,6 +109,8 @@ def _parser():
         if name == "cost-template":
             command.add_argument("--timing-rates", help="rates for measured execution and verification wall time")
             command.add_argument("--timing-rates-sha256", help="trusted timing rate document commitment")
+            command.add_argument("--zero-costs", help="evidenced zero per-attempt categories by arm")
+            command.add_argument("--zero-costs-sha256", help="trusted zero-cost declaration commitment")
         if name == "measure-costs":
             command.add_argument("--observations-sha256", required=True, help="trusted cost evidence commitment")
             command.add_argument("--ledger-only", action="store_true", help="emit the ledger when coverage is complete")
@@ -249,11 +251,15 @@ def _dispatch(args):
                           oracle=oracle)
         return report, {"REJECT": 4, "INCONCLUSIVE": 3}[report["decision"]]
     if args.command == "cost-template":
-        if (args.timing_rates is None) != (args.timing_rates_sha256 is None):
-            raise Invalid("supply both --timing-rates and --timing-rates-sha256")
+        for flag, path, pin in (("timing-rates", args.timing_rates, args.timing_rates_sha256),
+                                ("zero-costs", args.zero_costs, args.zero_costs_sha256)):
+            if (path is None) != (pin is None):
+                raise Invalid(f"supply both --{flag} and --{flag}-sha256")
         return cost_template(load(args.report, limit=MAX_REPORT), report_sha256=args.report_sha256,
                              timing_rates=load(args.timing_rates) if args.timing_rates else None,
-                             timing_rates_sha256=args.timing_rates_sha256), 0
+                             timing_rates_sha256=args.timing_rates_sha256,
+                             zero_costs=load(args.zero_costs) if args.zero_costs else None,
+                             zero_costs_sha256=args.zero_costs_sha256), 0
     if args.command == "measure-costs":
         result = build_ledger(load(args.report, limit=MAX_REPORT), load(args.observations, limit=MAX_REPORT),
                               report_sha256=args.report_sha256, observations_sha256=args.observations_sha256)

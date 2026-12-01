@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from distillanything.codec import Invalid, digest, load, write_new
 from distillanything.economics import CATEGORIES
 from distillanything.evaluate import METHOD
-from distillanything.measurement import build_ledger
+from distillanything.measurement import build_ledger, cost_template
 from distillanything.qualification import qualify
 
 PIN = "e" * 64
@@ -131,8 +131,6 @@ class MeasurementTest(unittest.TestCase):
         self.assertIsNone(result["ledger"])
 
     def test_timing_rates_require_matching_pin_and_complete_requested_samples(self):
-        from distillanything.measurement import cost_template
-
         report_pin = digest(self.report)
         rate = {"nanodollars_per_unit": {"numerator": 1, "denominator": 1},
                 "rate_basis": "contracted", "rate_sha256": PIN}
@@ -142,6 +140,43 @@ class MeasurementTest(unittest.TestCase):
             cost_template(self.report, report_sha256=report_pin, timing_rates=rates, timing_rates_sha256=PIN)
         with self.assertRaisesRegex(Invalid, "complete timing samples"):
             cost_template(self.report, report_sha256=report_pin, timing_rates=rates, timing_rates_sha256=digest(rates))
+
+    def test_cli_applies_evidenced_zeros_only_to_the_declared_arm_and_category(self):
+        report_pin = digest(self.report)
+        declarations = {"version": 1, "report_sha256": report_pin, "baseline": {"tools": PIN}, "candidate": {}}
+        with TemporaryDirectory() as tmp:
+            report, zeros, output = (Path(tmp) / name for name in ("report.json", "zeros.json", "costs.json"))
+            write_new(report, self.report)
+            write_new(zeros, declarations)
+            command = [sys.executable, "-m", "distillanything", "cost-template", str(report),
+                       "--report-sha256", report_pin, "--zero-costs", str(zeros), "-o", str(output)]
+            for flags in ([], ["--zero-costs-sha256", PIN]):
+                self.assertEqual(subprocess.run(command + flags, capture_output=True).returncode, 2)
+                self.assertFalse(output.exists())
+            subprocess.run(command + ["--zero-costs-sha256", digest(declarations)], check=True, capture_output=True)
+            observations = load(output)
+        for pair in observations["attempts"].values():
+            self.assertTrue(all(attempt["costs"]["tools"] == ZERO for attempt in pair["baseline"]))
+            self.assertTrue(all(attempt["costs"]["tools"] is None for attempt in pair["candidate"]))
+        result = build_ledger(self.report, observations, report_sha256=report_pin,
+                              observations_sha256=digest(observations))
+        self.assertEqual(result["source_counts"], {"measured": 6, "unknown": 114})
+        self.assertIsNone(result["ledger"])
+
+    def test_zero_costs_reject_wrong_report_and_overlap_with_timing(self):
+        report_pin = digest(self.report)
+        declarations = {"version": 1, "report_sha256": PIN, "baseline": {"compute": PIN}, "candidate": {}}
+        with self.assertRaisesRegex(Invalid, "different paired report"):
+            cost_template(self.report, report_sha256=report_pin, zero_costs=declarations,
+                          zero_costs_sha256=digest(declarations))
+        declarations["report_sha256"] = report_pin
+        rate = {"nanodollars_per_unit": {"numerator": 1, "denominator": 1},
+                "rate_basis": "contracted", "rate_sha256": PIN}
+        rates = {"version": 1, "baseline": {"compute": rate, "verification": None},
+                 "candidate": {"compute": None, "verification": None}}
+        with self.assertRaisesRegex(Invalid, "cannot be timed and declared zero"):
+            cost_template(self.report, report_sha256=report_pin, timing_rates=rates, timing_rates_sha256=digest(rates),
+                          zero_costs=declarations, zero_costs_sha256=digest(declarations))
 
     def test_hook_into_qualification_excludes_refusals_and_charges_all_costs(self):
         self.attempt("compute", rate(7))
