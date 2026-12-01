@@ -1,0 +1,112 @@
+name: Verify release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full source commit SHA to build and verify
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.proof.outputs.version }}
+      wheel_sha256: ${{ steps.proof.outputs.wheel_sha256 }}
+      source_sha256: ${{ steps.proof.outputs.source_sha256 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14'
+      - name: Independently rebuild both candidate files
+        id: proof
+        env:
+          EXPECTED_COMMIT: ${{ inputs.commit }}
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+          python -m pip install build==1.6.1 setuptools==82.0.1
+          python scripts/reproduce_release.py "$EXPECTED_COMMIT" --export "$RUNNER_TEMP/distributions"
+          python scripts/reproduce_release.py "$EXPECTED_COMMIT" --assets "$RUNNER_TEMP/distributions" --exact > "$RUNNER_TEMP/build-proof.json"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import tomllib
+
+          proof = json.loads((Path(os.environ["RUNNER_TEMP"]) / "build-proof.json").read_bytes())
+          version = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+          with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+              output.write(f"version={version}\nwheel_sha256={proof['wheel']['sha256']}\n"
+                           f"source_sha256={proof['source']['sha256']}\n")
+          print(json.dumps(proof, sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: candidate-distributions
+          path: ${{ runner.temp }}/distributions
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: candidate-build-proof
+          path: ${{ runner.temp }}/build-proof.json
+          if-no-files-found: error
+
+  install:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ['3.11', '3.14', '3.15']
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: candidate-distributions
+          path: ${{ runner.temp }}/distributions
+      - name: Install the exact candidate and run the offline smoke checks
+        shell: python
+        working-directory: ${{ runner.temp }}
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          WHEEL_SHA256: ${{ needs.build.outputs.wheel_sha256 }}
+          SOURCE_SHA256: ${{ needs.build.outputs.source_sha256 }}
+        run: |
+          from hashlib import file_digest
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          repo = Path(os.environ["GITHUB_WORKSPACE"])
+          version = os.environ["VERSION"]
+          prefix = f"distill_anything_workflows-{version}"
+          wheel = Path("distributions") / f"{prefix}-py3-none-any.whl"
+          source = Path("distributions") / f"{prefix}.tar.gz"
+          for path, expected in ((wheel, os.environ["WHEEL_SHA256"]), (source, os.environ["SOURCE_SHA256"])):
+              with path.open("rb") as stream:
+                  if file_digest(stream, "sha256").hexdigest() != expected:
+                      raise SystemExit(f"Candidate digest mismatch for {path.name}")
+          subprocess.run([sys.executable, "-I", repo / "scripts/verify_release_assets.py",
+                          "distributions", wheel.name, source.name], check=True)
+          subprocess.run([sys.executable, "-m", "pip", "install", "--no-index", "--no-deps", str(wheel)], check=True)
+          subprocess.run([sys.executable, "-I", repo / "scripts/smoke_installed_wheel.py", repo,
+                          "--expected-version", version], check=True)

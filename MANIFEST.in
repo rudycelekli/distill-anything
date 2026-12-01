@@ -8,6 +8,7 @@ recursive-include results *.json
 recursive-include schemas *.json
 include scripts/reproduce_release.py scripts/verify_release_assets.py scripts/verify_published_release.py
 include scripts/audit_dependencies.py
+include scripts/smoke_installed_wheel.py
 prune experiments/native-webhook/target
 prune experiments/native-webhook-py/target
 prune experiments/rust-line-normalization/target
