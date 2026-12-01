@@ -2,6 +2,12 @@ include CHANGELOG.md CONTRIBUTING.md SECURITY.md SKILL.md
 include docs/assets/benchmark-impact.png
 recursive-include docs *.md
 recursive-include examples *.py *.json
-recursive-include experiments *.py *.mjs *.json
+recursive-include experiments *.py *.mjs *.json *.rs Cargo.toml Cargo.lock pyproject.toml README.md
+recursive-include native *.rs Cargo.toml Cargo.lock
+recursive-include results *.json
 recursive-include schemas *.json
-include scripts/verify_release_assets.py
+include scripts/reproduce_release.py scripts/verify_release_assets.py
+prune experiments/native-webhook/target
+prune experiments/native-webhook-py/target
+prune experiments/rust-line-normalization/target
+prune native/line-normalization/target

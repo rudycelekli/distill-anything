@@ -31,6 +31,27 @@ gh workflow run test.yml --ref main \
   -f wheel_sha256=18b1487874b6ca079b4f7ec9e84edd62ec7434a249fce1f6159e23fa77d4dfc4
 ```
 
+## Rebuild from the source distribution
+
+The Python 3.14 CI jobs on Linux, macOS, and Windows compare a wheel
+built from a clean Git snapshot with a second wheel built from its source
+distribution. Both paths use the commit timestamp as `SOURCE_DATE_EPOCH`
+and the same build tools. The check requires identical wheel filenames
+and SHA-256 digests on each runner. The source archive must contain the
+authoring examples, editor schema, Rust sources and lockfiles, and
+benchmark receipts. Local build targets and private artifacts are excluded.
+
+To reproduce the check in a Python 3.14 build environment, run:
+
+```sh
+python -m pip install build==1.6.1 setuptools==82.0.1
+python scripts/reproduce_release.py HEAD
+```
+
+The JSON output records the revision, release filenames, tool versions,
+and hashes. This comparison applies to both build paths on the same host
+with the same Python and compression library.
+
 ## PyPI Trusted Publishing
 
 Register a pending GitHub Trusted Publisher in
