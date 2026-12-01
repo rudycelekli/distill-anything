@@ -1,10 +1,12 @@
 """Command-line driver for capture, compilation, execution and replay."""
 import argparse
 import sys
+from contextlib import nullcontext
 from dataclasses import asdict
+from pathlib import Path
 
-from .codec import MAX_REPORT, Invalid, digest, encode, fields, load, write_new
-from .compiler import PASSES, compile_plan, compile_workflow, inspect_workflow
+from .codec import MAX_REPORT, Invalid, digest, encode, fields, load, new_output, write_new
+from .compiler import PASSES, compile_plan, compile_workflow, inspect_workflow, prepare_artifact
 from .drift import compare_windows
 from .economics import sensitivity, summarize
 from .evaluate import evaluate
@@ -26,6 +28,7 @@ def _parser():
         ("verify", ("artifact",), "verify artifact transformation lineage"),
         ("digest", ("document",), "hash canonical JSON for an independently shared pin"),
         ("run", ("artifact", "input"), "execute a compiled workflow"),
+        ("run-batch", ("artifact",), "execute a compiled workflow over JSON Lines"),
         ("rollback", ("artifact", "input"), "execute the artifact's baseline"),
         ("evaluate", ("artifact", "suite"), "compare paired outcomes against supplied labels"),
         ("economics", ("ledger",), "summarize cost per independently accepted outcome"),
@@ -38,11 +41,15 @@ def _parser():
         command = commands.add_parser(name, help=help_text)
         for arg in args:
             command.add_argument(arg, help="path to a JSON document")
-        command.add_argument("-o", "--output", help="publish to a new JSON file")
+        command.add_argument("-o", "--output", help="publish to a new JSONL file" if name == "run-batch"
+                             else "publish to a new JSON file")
         if name in ("compile", "evaluate", "verify", "inspect"):
             command.add_argument("--trace", help="path to matching trace JSON")
-        if name in ("run", "rollback", "verify"):
+        if name in ("run", "rollback", "verify", "run-batch"):
             command.add_argument("--artifact-sha256", help="trusted expected artifact commitment")
+        if name == "run-batch":
+            command.add_argument("input", nargs="?", default="-", help="UTF-8 JSON Lines file or stdin")
+            command.add_argument("--trace", help="verify the original trace commitment before reading inputs")
         if name == "qualify":
             command.add_argument("--policy-sha256", required=True, help="reviewer-supplied policy commitment")
             command.add_argument("--ledger", help="paired cost ledger JSON")
@@ -139,9 +146,24 @@ def _dispatch(args):
     return summarize(load(args.ledger)), 0
 
 
+def _run_batch(args):
+    from .batch import stream_batch
+
+    runner = prepare_artifact(load(args.artifact), expected_sha256=args.artifact_sha256,
+                              trace=load(args.trace) if args.trace else None)
+    source = nullcontext(sys.stdin.buffer) if args.input == "-" else Path(args.input).open("rb")
+    target = nullcontext(sys.stdout.buffer) if args.output is None else new_output(args.output)
+    with source as input_stream, target as output_stream:
+        refused = stream_batch(input_stream, output_stream, runner, flush=args.output is None)
+        output_stream.flush()
+    return 3 if refused else 0
+
+
 def main(argv=None):
     args = _parser().parse_args(argv)
     try:
+        if args.command == "run-batch":
+            return _run_batch(args)
         result, code = _dispatch(args)
         if args.output:
             write_new(args.output, result)
@@ -153,6 +175,10 @@ def main(argv=None):
             sys.stdout.buffer.write(render_text(result).encode("utf-8"))
         else:
             sys.stdout.buffer.write(encode(result) + b"\n")
+    except KeyboardInterrupt:
+        if args.command != "run-batch":
+            raise
+        return 130
     except (Invalid, OSError) as exc:
         message = str(exc) if isinstance(exc, Invalid) else (exc.strerror or "I/O failure")
         error = {"status": "error", "reason": message}

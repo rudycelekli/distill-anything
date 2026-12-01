@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0a4
+
+- Add `run-batch` for ordered, bounded JSON Lines throughput from stdin or a file.
+- Keep artifact verification outside the per-record loop. Publish file output
+  atomically and preserve completed results when individual records are refused.
+
 ## 0.5.0a3
 
 - Add a JSON Schema for editors and an annotated workflow example.

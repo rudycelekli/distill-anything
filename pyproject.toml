@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "distill-anything-workflows"
-version = "0.5.0a3"
+version = "0.5.0a4"
 description = "Compile bounded workflows and measure their accepted outcomes"
 readme = "README.md"
 requires-python = ">=3.11"

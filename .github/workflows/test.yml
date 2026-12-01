@@ -47,6 +47,8 @@ jobs:
           SOURCE_PATH: ${{ github.workspace }}
         run: |
           distill-workflows demo --output-dir installed-demo --repeats 1
+          cat installed-demo/ticket_extraction/input.json | distill-workflows run-batch installed-demo/ticket_extraction/artifact.json -o installed-demo/batch.jsonl
+          python -c 'import json; assert json.load(open("installed-demo/batch.jsonl"))["value"]["priority"] == "high"'
           python -m distillanything.custody hash-reference "$SOURCE_PATH/examples/strip_reference.py"
           distill verify "$SOURCE_PATH/experiments/unicode-nfc/artifact.json" \
             --trace "$SOURCE_PATH/experiments/unicode-nfc/trace.json"

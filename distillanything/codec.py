@@ -1,8 +1,10 @@
 """Strict, bounded JSON and deterministic artifact identity."""
+import errno
 import hashlib
 import json
 import math
 import os
+from contextlib import contextmanager
 from pathlib import Path
 
 MAX_DOCUMENT = 2_000_000
@@ -14,10 +16,25 @@ class Invalid(ValueError):
     """The external request violates a format or execution contract."""
 
 
-def encode(value):
+class DocumentTooLarge(Invalid):
+    """A JSON document exceeds the configured encoding budget."""
+
+
+_ENCODER = json.JSONEncoder(sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+
+
+def encode(value, *, limit=None):
     try:
-        return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
-                          allow_nan=False).encode("ascii")
+        if limit is None:
+            return _ENCODER.encode(value).encode("ascii")
+        data = bytearray()
+        for chunk in _ENCODER.iterencode(value):
+            if len(data) + len(chunk) > limit:
+                raise DocumentTooLarge("document exceeds byte limit")
+            data.extend(chunk.encode("ascii"))
+        return bytes(data)
+    except Invalid:
+        raise
     except (TypeError, ValueError, RecursionError) as exc:
         raise Invalid("value is outside the JSON contract") from exc
 
@@ -75,13 +92,22 @@ def write_new(path, value):
 
 def write_new_bytes(path, data):
     """Publish complete bytes atomically without replacing an existing path."""
+    with new_output(path) as stream:
+        stream.write(data)
+
+
+@contextmanager
+def new_output(path):
+    """Expose a private staging stream and publish it only on clean exit."""
     from tempfile import mkstemp
 
     destination = Path(path)
+    if os.path.lexists(destination):
+        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), destination)
     descriptor, temporary = mkstemp(dir=destination.parent, prefix=".distill-")
     try:
         with os.fdopen(descriptor, "wb") as stream:
-            stream.write(data)
+            yield stream
             stream.flush()
             os.fsync(stream.fileno())
         os.link(temporary, destination)
