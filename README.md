@@ -103,6 +103,7 @@ python -m examples.benchmark artifacts/reproduction
 - [Externally sampled NFC holdout and direct baseline comparison](docs/unicode-nfc-holdout.md)
 - [Public workload benchmark](docs/public-benchmark.md)
 - [Measured results on SPDX, Unicode, and Python documentation](docs/public-workload-results.md)
+- [Cross-platform runtime and JSONL throughput results](docs/runtime-results.md)
 - [Independent reviewer and holdout custody](docs/holdout-custody.md)
 - [Measuring fully loaded costs](docs/cost-measurement.md)
 - [Qualification and economics](docs/qualification.md)
