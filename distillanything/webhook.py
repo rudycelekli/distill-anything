@@ -1,5 +1,6 @@
 """Author a JSON-to-record workflow and replay caller-supplied examples."""
 import json
+from importlib.resources import files
 
 from .catalog import export_workflow
 from .codec import MAX_DOCUMENT, Invalid, encode, fields
@@ -11,6 +12,11 @@ from .runtime import execute
 
 _FIELD_TYPES = {"text": ("json_text_at", str), "integer": ("json_integer_at", int),
                 "boolean": ("json_boolean_at", bool)}
+
+
+def webhook_template():
+    """Return the formatted source of the packaged webhook template."""
+    return files("distillanything").joinpath("webhook-template.json").read_bytes()
 
 
 def _workflow(name, mapping):
@@ -82,7 +88,7 @@ def _development_suite(workflow, mapping, examples):
     return suite
 
 
-def scaffold_webhook(spec, output_dir=None):
+def scaffold_webhook(spec, output_dir=None, *, include_artifact=False):
     """Compile a field mapping and check original and compiled output against each label."""
     fields(spec, "version name fields examples")
     if type(spec["version"]) is not int or spec["version"] != 1:
@@ -112,6 +118,8 @@ def scaffold_webhook(spec, output_dir=None):
               "checks": checks}
     if passed and output_dir is not None:
         export_workflow(output_dir, workflow, artifact, suite["cases"], report, suite=suite)
+    if passed and include_artifact:
+        report["artifact"] = artifact
     return report, 0 if passed else 4
 
 

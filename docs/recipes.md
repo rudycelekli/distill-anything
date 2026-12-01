@@ -53,3 +53,17 @@ python -m distillanything.mcp_server
 These calls work with bundled recipes and caller-supplied in-memory data.
 Use the example checks as a starting point for an evaluation on your own
 representative inputs. [Qualification](qualification.md)
+
+### Prepare a custom webhook from an agent
+
+1. Call `get_webhook_template` to get the editable spec.
+2. Adapt its field map and label representative examples. Pass the result
+   as `spec` to `prepare_webhook`.
+3. If the report says `match`, pass its `artifact` and `artifact_sha256` to
+   `run_artifact`. Supply a serialized webhook body as `input_text`. The
+   artifact manifest also contains the editable original workflow.
+
+Compilation and checks use the same field types and expected-refusal rules
+as the CLI. The server keeps preparation in memory. Mismatched examples
+return check details while withholding the artifact.
+[Spec format](workflow-authoring.md#bring-your-own-webhook)

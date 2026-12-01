@@ -38,4 +38,6 @@ For your own JSON payloads and expected records, use
 The stdio MCP server exposes `list_recipes`, `prepare_recipe`,
 `validate_workflow`, and `run_artifact`. Pass the returned artifact and
 SHA-256 from a matching recipe report to `run_artifact` with your input.
+For custom webhooks, call `get_webhook_template` and pass your edited
+spec to `prepare_webhook`.
 The CLI exposes capture, compile, evaluate and ledger accounting.

@@ -26,6 +26,7 @@ async def main():
         listed = await session.list_tools()
         assert {tool.name for tool in listed.tools} == {
             "validate_workflow", "run_artifact", "list_recipes", "prepare_recipe",
+            "get_webhook_template", "prepare_webhook",
         }
         response = await session.call_tool("list_recipes", {})
         assert not response.isError and "webhook-priority" in {
@@ -43,6 +44,30 @@ async def main():
         response = await session.call_tool("run_artifact", inputs)
         assert response.structuredContent["status"] == "error"
         response = await session.call_tool("prepare_recipe", {"name": "../unknown"})
+        assert response.structuredContent["status"] == "error" and "artifact" not in response.structuredContent
+        response = await session.call_tool("get_webhook_template", {})
+        assert not response.isError
+        spec = response.structuredContent
+        spec["name"] = "my_pull_request"
+        spec["examples"][0]["input"]["number"] = 101
+        spec["examples"][0]["expected"]["number"] = 101
+        response = await session.call_tool("prepare_webhook", {"spec": spec})
+        webhook = response.structuredContent
+        assert not response.isError and webhook["status"] == "match"
+        assert webhook["artifact"]["sha256"] == webhook["artifact_sha256"]
+        response = await session.call_tool("run_artifact", {
+            "artifact": webhook["artifact"], "artifact_sha256": webhook["artifact_sha256"],
+            "input_text": '{"number":102,"pull_request":{"draft":false,"base":{"ref":"main"}}}',
+        })
+        assert not response.isError and response.structuredContent["value"] == {
+            "number": 102, "draft": False, "base_branch": "main",
+        }
+        spec["examples"][0]["expected"]["number"] = 100
+        response = await session.call_tool("prepare_webhook", {"spec": spec})
+        assert not response.isError and response.structuredContent["status"] == "mismatch"
+        assert "artifact" not in response.structuredContent
+        spec["version"] = 0
+        response = await session.call_tool("prepare_webhook", {"spec": spec})
         assert response.structuredContent["status"] == "error" and "artifact" not in response.structuredContent
         response = await session.call_tool("validate_workflow", {"workflow": source.document()})
         assert not response.isError and response.structuredContent["status"] == "ok"

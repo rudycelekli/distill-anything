@@ -236,9 +236,9 @@ def main(argv=None):
         if args.command == "run-batch":
             return _run_batch(args)
         if args.command == "init-webhook":
-            from importlib.resources import files
+            from .webhook import webhook_template
 
-            template = files("distillanything").joinpath("webhook-template.json").read_bytes()
+            template = webhook_template()
             if args.output:
                 write_new_bytes(args.output, template)
             else:

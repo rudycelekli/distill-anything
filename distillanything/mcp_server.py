@@ -3,10 +3,11 @@ from dataclasses import asdict
 from typing import Any
 
 from .catalog import catalog, try_recipe
-from .codec import MAX_DOCUMENT, Invalid, encode
+from .codec import MAX_DOCUMENT, Invalid, decode, encode
 from .compiler import compile_plan
 from .ir import parse
 from .runtime import run_workflow
+from .webhook import scaffold_webhook, webhook_template
 
 
 def main():
@@ -27,6 +28,21 @@ def main():
         """Check a bundled recipe's examples and return its artifact only when every example matches."""
         try:
             report, _ = try_recipe(name, include_artifact=True)
+            return report
+        except Invalid as exc:
+            return {"status": "error", "reason": str(exc)}
+
+    @server.tool(annotations=read_only)
+    def get_webhook_template() -> dict[str, Any]:
+        """Return an editable spec with typed fields and labeled webhook examples."""
+        return decode(webhook_template())
+
+    @server.tool(annotations=read_only)
+    def prepare_webhook(spec: dict[str, Any]) -> dict[str, Any]:
+        """Build a workflow from an in-memory spec and return an artifact if all labels match."""
+        try:
+            bounded = decode(encode(spec, limit=MAX_DOCUMENT))
+            report, _ = scaffold_webhook(bounded, include_artifact=True)
             return report
         except Invalid as exc:
             return {"status": "error", "reason": str(exc)}

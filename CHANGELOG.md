@@ -2,6 +2,9 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Prepare verified webhook artifacts from caller-supplied examples through
+  the in-memory MCP server.
+
 - Export a formatted webhook template from an installed wheel with
   `init-webhook`, and start the developer trial without a local checkout.
 
