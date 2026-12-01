@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Report the planned volume required for positive savings and six-month payback in each sensitivity scenario.
+
 - Export label suites with recipe artifacts so developers can recheck their own text and JSON examples.
 
 - Replay saved label suites through MCP and request aggregate regression results from the CLI.

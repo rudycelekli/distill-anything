@@ -186,8 +186,24 @@ class QualificationTest(unittest.TestCase):
         self.assertEqual(result["scenarios"]["half_volume"]["monthly_savings_nanos"], "540")
         self.assertEqual(result["scenarios"]["double_candidate_fallback_cost"]["monthly_savings_nanos"], "990")
         self.assertEqual(result["scenarios"]["candidate_compute_plus_25_percent"]["monthly_savings_nanos"], "890")
-        self.assertEqual(sensitivity([attempt(20)], [attempt(10, 5)], investment=1,
-                                     maintenance=0, volume=100)["decision"], "FAIL")
+        for name, positive, payback in (("observed", 1, 17), ("half_volume", 2, 33),
+                                        ("double_candidate_fallback_cost", 2, 18),
+                                        ("candidate_compute_plus_25_percent", 2, 20)):
+            case = result["scenarios"][name]
+            self.assertEqual(case["minimum_monthly_volume_for_positive_savings"], positive)
+            self.assertEqual(case["minimum_monthly_volume_for_six_month_payback"], payback)
+        adverse = sensitivity([attempt(20)], [attempt(10, 5)], investment=1, maintenance=0, volume=100)
+        self.assertEqual(adverse["decision"], "FAIL")
+        fallback = adverse["scenarios"]["double_candidate_fallback_cost"]
+        self.assertIsNone(fallback["minimum_monthly_volume_for_positive_savings"])
+        self.assertIsNone(fallback["minimum_monthly_volume_for_six_month_payback"])
+
+        boundary = sensitivity([attempt(20)], [attempt(10)], investment=60, maintenance=10, volume=2)
+        observed = boundary["scenarios"]["observed"]
+        self.assertEqual(observed["payback_months"], "6")
+        self.assertEqual(observed["minimum_monthly_volume_for_six_month_payback"], 2)
+        self.assertEqual(boundary["scenarios"]["half_volume"]["monthly_savings_nanos"], "0")
+        self.assertEqual(boundary["scenarios"]["half_volume"]["minimum_monthly_volume_for_positive_savings"], 3)
 
     def test_prepared_runner_matches_regular_execution(self):
         for name, keys in (("ticket_extraction", ("priority", "summary")), ("text_normalization", ())):

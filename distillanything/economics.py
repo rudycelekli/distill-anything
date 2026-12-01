@@ -1,5 +1,6 @@
 """Exact money accounting for externally collected run ledgers."""
 from fractions import Fraction
+from math import ceil
 
 from .codec import Invalid, fields
 
@@ -56,16 +57,25 @@ def sensitivity(baseline, candidate, *, investment, maintenance, volume):
     extra_fallback = Fraction(candidate["costs"]["fallback"], candidate["accepted"])
     extra_compute = Fraction(candidate["costs"]["compute"], 4 * candidate["accepted"])
     scenarios = {
-        "observed": (volume, candidate_unit),
-        "half_volume": (Fraction(volume, 2), candidate_unit),
-        "double_candidate_fallback_cost": (volume, candidate_unit + extra_fallback),
-        "candidate_compute_plus_25_percent": (volume, candidate_unit + extra_compute),
+        "observed": (1, candidate_unit),
+        "half_volume": (Fraction(1, 2), candidate_unit),
+        "double_candidate_fallback_cost": (1, candidate_unit + extra_fallback),
+        "candidate_compute_plus_25_percent": (1, candidate_unit + extra_compute),
     }
     outcomes = {}
-    for name, (case_volume, case_cost) in scenarios.items():
-        savings = case_volume * (base_unit - case_cost) - maintenance
-        outcomes[name] = {"monthly_savings_nanos": str(savings),
-                          "payback_months": str(Fraction(investment, 1) / savings) if savings > 0 else None}
+    for name, (volume_factor, case_cost) in scenarios.items():
+        unit_savings = volume_factor * (base_unit - case_cost)
+        savings = volume * unit_savings - maintenance
+        minimum_positive = minimum_payback = None
+        if unit_savings > 0:
+            minimum_positive = maintenance // unit_savings + 1
+            minimum_payback = max(minimum_positive, ceil((maintenance + Fraction(investment, 6)) / unit_savings))
+        outcomes[name] = {
+            "monthly_savings_nanos": str(savings),
+            "payback_months": str(Fraction(investment, 1) / savings) if savings > 0 else None,
+            "minimum_monthly_volume_for_positive_savings": minimum_positive,
+            "minimum_monthly_volume_for_six_month_payback": minimum_payback,
+        }
     payback = outcomes["observed"]["payback_months"]
     passes = payback is not None and Fraction(payback) <= 6 and all(
         Fraction(result["monthly_savings_nanos"]) > 0 for result in outcomes.values()

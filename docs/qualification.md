@@ -130,6 +130,14 @@ commercial decision also depends on whether the supplied costs and assumed
 volume are representative. Keep one-time investment and maintenance out of
 recurring attempt costs when entering them separately for payback.
 
+Every scenario also gives the smallest whole monthly volume for positive
+savings and for payback within six months. These thresholds use the same
+planned volume as the input. For `half_volume`, a threshold of 200 means
+the plan needs 200 monthly accepts before the stress case reduces it to
+100. `null` means higher volume cannot recover the candidate's costs in
+that scenario. These projections depend on the supplied costs and the
+assumption that acceptance and unit costs stay constant as volume changes.
+
 ## Compare monitoring windows
 
 Use matching verifier builds, runtime measurement scopes, and hardware.
