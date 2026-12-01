@@ -1,0 +1,228 @@
+{
+  "version": 1,
+  "recipes": [
+    {
+      "name": "webhook-priority",
+      "summary": "Extract and normalize a nested ticket priority.",
+      "workflow": {
+        "version": 1,
+        "name": "ticket_webhook_priority",
+        "permissions": [],
+        "fallback": "baseline_once",
+        "nodes": [
+          {
+            "id": "parsed",
+            "op": "json_object",
+            "args": [
+              "input"
+            ],
+            "config": [],
+            "observed": false
+          },
+          {
+            "id": "raw_priority",
+            "op": "json_text_at",
+            "args": [
+              "parsed"
+            ],
+            "config": [
+              "/payload/tickets/0/priority"
+            ],
+            "observed": false
+          },
+          {
+            "id": "priority",
+            "op": "string_steps",
+            "args": [
+              "raw_priority"
+            ],
+            "config": [
+              "strip",
+              "lower"
+            ],
+            "observed": false
+          }
+        ],
+        "output": "priority"
+      },
+      "cases": [
+        {
+          "name": "nested_ticket",
+          "input": "{\"payload\":{\"tickets\":[{\"priority\":\"  HIGH \"}]}}",
+          "expected": {
+            "status": "ok",
+            "value": "high"
+          }
+        },
+        {
+          "name": "missing_ticket",
+          "input": "{\"payload\":{\"tickets\":[]}}",
+          "expected": {
+            "status": "inconclusive",
+            "value": null
+          }
+        },
+        {
+          "name": "non_text_priority",
+          "input": "{\"payload\":{\"tickets\":[{\"priority\":2}]}}",
+          "expected": {
+            "status": "inconclusive",
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "normalize-lines",
+      "summary": "Normalize newlines and trim text for JSONL batches.",
+      "workflow": {
+        "version": 1,
+        "name": "normalize_lines",
+        "permissions": [],
+        "fallback": "none",
+        "output": "normalized",
+        "nodes": [
+          {
+            "id": "normalized",
+            "op": "string_steps",
+            "args": [
+              "input"
+            ],
+            "config": [
+              "line_endings",
+              "strip"
+            ],
+            "observed": false
+          }
+        ]
+      },
+      "cases": [
+        {
+          "name": "mixed_line_endings",
+          "input": "  first\r\nsecond\rthird  ",
+          "expected": {
+            "status": "ok",
+            "value": "first\nsecond\nthird"
+          }
+        },
+        {
+          "name": "unicode_spaces",
+          "input": "　résumé 東京 ",
+          "expected": {
+            "status": "ok",
+            "value": "résumé 東京"
+          }
+        },
+        {
+          "name": "blank",
+          "input": " \r\n\t",
+          "expected": {
+            "status": "ok",
+            "value": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "repository-inventory",
+      "summary": "Normalize repository metadata into a stable record.",
+      "workflow": {
+        "version": 1,
+        "name": "repository_inventory",
+        "permissions": [],
+        "fallback": "none",
+        "output": "record",
+        "nodes": [
+          {
+            "id": "source",
+            "op": "json_object",
+            "args": [
+              "input"
+            ],
+            "config": [],
+            "observed": false
+          },
+          {
+            "id": "language",
+            "op": "text_field",
+            "args": [
+              "source"
+            ],
+            "config": [
+              "language"
+            ],
+            "observed": false
+          },
+          {
+            "id": "clean",
+            "op": "string_steps",
+            "args": [
+              "language"
+            ],
+            "config": [
+              "strip",
+              "lower"
+            ],
+            "observed": false
+          },
+          {
+            "id": "entrypoint",
+            "op": "text_field",
+            "args": [
+              "source"
+            ],
+            "config": [
+              "entrypoint"
+            ],
+            "observed": false
+          },
+          {
+            "id": "record",
+            "op": "bundle",
+            "args": [
+              "clean",
+              "entrypoint"
+            ],
+            "config": [
+              "language",
+              "entrypoint"
+            ],
+            "observed": false
+          }
+        ]
+      },
+      "cases": [
+        {
+          "name": "python_repo",
+          "input": "{\"language\":\" Python \",\"entrypoint\":\"src/main.py\"}",
+          "expected": {
+            "status": "ok",
+            "value": {
+              "language": "python",
+              "entrypoint": "src/main.py"
+            }
+          }
+        },
+        {
+          "name": "rust_repo",
+          "input": "{\"language\":\"Rust\",\"entrypoint\":\"src/main.rs\"}",
+          "expected": {
+            "status": "ok",
+            "value": {
+              "language": "rust",
+              "entrypoint": "src/main.rs"
+            }
+          }
+        },
+        {
+          "name": "duplicate_member",
+          "input": "{\"language\":\"Python\",\"language\":\"Rust\",\"entrypoint\":\"src/main.rs\"}",
+          "expected": {
+            "status": "inconclusive",
+            "value": null
+          }
+        }
+      ]
+    }
+  ]
+}

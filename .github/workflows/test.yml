@@ -93,6 +93,13 @@ jobs:
                           str(source / "examples/strip_reference.py")], check=True)
           nfc = source / "experiments/unicode-nfc"
           subprocess.run([cli, "verify", str(nfc / "artifact.json"), "--trace", str(nfc / "trace.json")], check=True)
+          if not tag:
+              recipes = json.loads(subprocess.check_output([cli, "catalog", "--format", "json"]))["recipes"]
+              assert {"webhook-priority", "normalize-lines", "repository-inventory"} <= {
+                  recipe["name"] for recipe in recipes
+              }
+              subprocess.run([cli, "try", "webhook-priority", "--output-dir", "installed-recipe"], check=True)
+              assert json.loads(Path("installed-recipe/checks.json").read_bytes())["status"] == "match"
       - run: python -m unittest discover -s tests -v
       - run: python -m examples.reviewer artifacts/reviewer-rehearsal
       - run: python -m examples.benchmark artifacts/ci --repeats 3

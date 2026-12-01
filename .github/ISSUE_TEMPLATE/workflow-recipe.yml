@@ -1,0 +1,19 @@
+name: Workflow recipe request
+description: Suggest a repeatable data workflow with an example we can test.
+title: "Recipe: "
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What workflow would this help with?
+      description: Describe what you run today and the result you want.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Synthetic input and expected output
+      description: Include a small public or synthetic example and one input the workflow should refuse, if applicable.
+      render: text
+    validations:
+      required: true

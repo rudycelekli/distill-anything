@@ -21,6 +21,8 @@ def _parser():
     commands = parser.add_subparsers(dest="command", required=True)
     for name, args, help_text in (
         ("demo", (), "run the installed offline demonstration"),
+        ("catalog", (), "list packaged workflow examples"),
+        ("try", ("recipe",), "compile and check an offline workflow example"),
         ("schema", (), "print the v1 workflow JSON Schema"),
         ("inspect", ("workflow",), "check workflow types and preview compiler passes"),
         ("trace", ("workflow", "input"), "capture a digest-only execution trace"),
@@ -41,7 +43,7 @@ def _parser():
     ):
         command = commands.add_parser(name, help=help_text)
         for arg in args:
-            command.add_argument(arg, help="path to a JSON document")
+            command.add_argument(arg, help="recipe name from catalog" if arg == "recipe" else "path to a JSON document")
         command.add_argument("-o", "--output", help="publish to a new JSONL file" if name == "run-batch"
                              else "publish to a new JSON file")
         if name in ("compile", "evaluate", "verify", "inspect"):
@@ -78,6 +80,10 @@ def _parser():
             command.add_argument("--repeats", type=int, default=3)
             command.add_argument("--format", choices=("auto", "json", "text"), default="auto",
                                  help="text on a terminal and JSON in pipelines by default")
+        if name == "try":
+            command.add_argument("--output-dir", help="export the workflow and check results to a new directory")
+        if name in ("catalog", "try"):
+            command.add_argument("--format", choices=("auto", "json", "text"), default="auto")
         if name == "compile":
             command.add_argument("--passes", choices=PASSES, nargs="*", default=PASSES)
         if name == "evaluate":
@@ -87,6 +93,10 @@ def _parser():
 
 
 def _dispatch(args):
+    if args.command in ("catalog", "try"):
+        from .catalog import catalog, try_recipe
+
+        return (catalog(), 0) if args.command == "catalog" else try_recipe(args.recipe, args.output_dir)
     if args.command == "compare-batch":
         from .compare_batch import compare_batch
 
@@ -190,10 +200,13 @@ def main(argv=None):
         result, code = _dispatch(args)
         if args.output:
             write_new(args.output, result)
-        elif args.command == "demo" and (
+        elif args.command in ("demo", "catalog", "try") and (
             args.format == "text" or (args.format == "auto" and sys.stdout.isatty())
         ):
-            from .demo_report import render_text
+            if args.command == "demo":
+                from .demo_report import render_text
+            else:
+                from .catalog import render_text
 
             sys.stdout.buffer.write(render_text(result).encode("utf-8"))
         else:

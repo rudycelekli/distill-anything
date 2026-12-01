@@ -8,6 +8,11 @@ description: Compile a bounded pure-data workflow and validate it against paired
 Run `python -m distillanything --help`. Read the workflow contract in
 [docs/architecture.md](docs/architecture.md) before authoring a workflow.
 
+Start with `distill catalog --format json` to find a packaged recipe.
+Use `distill try RECIPE --output-dir DIR` to check its expected outputs
+and export an editable workflow with a compiled artifact and JSONL inputs.
+The example results describe the included synthetic cases.
+
 1. Define allowed inputs, mandatory invariants, unsupported cases and a
    customer-owned label set. Freeze cases and evaluator versions before
    optimizing. Use only authorized values during capture.

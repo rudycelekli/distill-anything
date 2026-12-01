@@ -28,6 +28,18 @@ checksums.
 
 ## Try a workflow of your own
 
+The checkout CLI includes three offline recipes with expected outputs and
+controlled refusal examples. Try one and export a starting point you can edit.
+
+```sh
+python -m pip install .
+distill-workflows catalog
+distill-workflows try webhook-priority --output-dir ./my-webhook
+```
+
+The exported directory contains an editable workflow, a verified artifact,
+sample JSON Lines, and a check report. [Recipe guide](docs/recipes.md)
+
 Start by [extracting a field from a JSON webhook](docs/workflow-authoring.md#extract-text-from-a-webhook).
 The walkthrough covers authoring, compilation, artifact verification, and running
 the same artifact against a stream of inputs.
@@ -38,6 +50,12 @@ For high-volume JSONL line normalization, try the
 [Join the five-developer trial](https://github.com/rudycelekli/distill-anything/issues/1)
 
 ## Benchmark results
+
+![Hosted Rust JSONL reached 3.34–5.29× Python engine throughput. A warm native webhook worker ran 2.34× as fast as the strongest direct Python control and matched all 256 cases. Direct Python had 6.1% lower p95 on an earlier Python-only webhook holdout.](docs/assets/benchmark-impact.png)
+
+[Hosted JSONL measurements](docs/rust-accelerator-results.md) ·
+[Native webhook measurements](docs/webhook-native.md) ·
+[Earlier Python-only webhook holdout](docs/webhook-benchmark.md)
 
 The original, compiled, and direct Python implementations matched all 2,380
 expected outcomes in the public SPDX, Unicode, and CPython documentation
@@ -92,6 +110,8 @@ can pin and run an approved direct reference from the CLI.
 | `schema` | Export the v1 JSON Schema for editors |
 | `inspect WORKFLOW [--trace TRACE]` | Check graph types and preview compiler passes |
 | `demo [--output-dir DIR]` | Run the packaged offline demonstration |
+| `catalog` | List packaged workflow recipes |
+| `try RECIPE [--output-dir DIR]` | Replay known examples and export an editable workflow |
 | `trace WORKFLOW INPUT` | Capture a typed, digest-only execution receipt |
 | `compile WORKFLOW --trace TRACE` | Extract registered operations and apply deduplication and fusion |
 | `verify ARTIFACT --trace TRACE` | Replay compiler lineage and validate a supplied trace |

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add an offline catalog of workflow recipes, exact example checks, and
+  editable workflow export.
+
 - Add `compare-batch` to time Python and Rust CLI runs on a user's JSONL file
   while requiring identical outputs and exit codes.
 
