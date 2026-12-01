@@ -100,6 +100,11 @@ jobs:
               }
               subprocess.run([cli, "try", "webhook-priority", "--output-dir", "installed-recipe"], check=True)
               assert json.loads(Path("installed-recipe/checks.json").read_bytes())["status"] == "match"
+              draft = json.loads((source / "distillanything/recipes.json").read_bytes())["recipes"][0]
+              draft["name"] = "contributor-draft"
+              Path("draft-recipe.json").write_text(json.dumps(draft), encoding="utf-8")
+              contributor = subprocess.check_output([cli, "check-recipe", "draft-recipe.json"])
+              assert json.loads(contributor)["status"] == "match"
               scaffold = Path("installed-scaffold")
               spec = source / "examples/workflows/webhook-scaffold.json"
               outcome = subprocess.check_output(

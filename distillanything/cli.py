@@ -23,6 +23,7 @@ def _parser():
         ("demo", (), "run the installed offline demonstration"),
         ("catalog", (), "list packaged workflow examples"),
         ("try", ("recipe",), "compile and check an offline workflow example"),
+        ("check-recipe", ("document",), "check a standalone workflow recipe before contributing it"),
         ("init-webhook", (), "export an editable webhook specification"),
         ("scaffold-webhook", ("spec",), "build and check a workflow from labeled webhook examples"),
         ("schema", (), "print the v1 workflow JSON Schema"),
@@ -93,12 +94,12 @@ def _parser():
             command.add_argument("--repeats", type=int, default=3)
             command.add_argument("--format", choices=("auto", "json", "text"), default="auto",
                                  help="text on a terminal and JSON in pipelines by default")
-        if name in ("try", "scaffold-webhook"):
+        if name in ("try", "check-recipe", "scaffold-webhook"):
             command.add_argument("--output-dir", help="export the workflow and check results to a new directory")
         if name == "scaffold-webhook":
             command.add_argument("--summary", action="store_true",
                                  help="report aggregate counts without case names, field names, or values")
-        if name in ("catalog", "try"):
+        if name in ("catalog", "try", "check-recipe"):
             command.add_argument("--format", choices=("auto", "json", "text"), default="auto")
         if name == "compile":
             command.add_argument("--passes", choices=PASSES, nargs="*", default=PASSES)
@@ -109,6 +110,10 @@ def _parser():
 
 
 def _dispatch(args):
+    if args.command == "check-recipe":
+        from .catalog import check_recipe
+
+        return check_recipe(load(args.document), args.output_dir)
     if args.command == "scaffold-webhook":
         from .webhook import scaffold_webhook, scaffold_summary
 
@@ -247,7 +252,7 @@ def main(argv=None):
         result, code = _dispatch(args)
         if args.output:
             write_new(args.output, result)
-        elif args.command in ("demo", "catalog", "try") and (
+        elif args.command in ("demo", "catalog", "try", "check-recipe") and (
             args.format == "text" or (args.format == "auto" and sys.stdout.isatty())
         ):
             if args.command == "demo":

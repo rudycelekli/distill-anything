@@ -117,6 +117,7 @@ can pin and run an approved direct reference from the CLI.
 | `demo [--output-dir DIR]` | Run the packaged offline demonstration |
 | `catalog` | List packaged workflow recipes |
 | `try RECIPE [--output-dir DIR]` | Replay known examples and export an editable workflow |
+| `check-recipe FILE [--output-dir DIR]` | Check a standalone recipe before contributing it |
 | `init-webhook [-o SPEC]` | Export a packaged webhook spec you can edit |
 | `scaffold-webhook SPEC [--output-dir DIR] [--summary]` | Generate a workflow and check your labeled webhook examples |
 | `trace WORKFLOW INPUT` | Capture a typed, digest-only execution receipt |

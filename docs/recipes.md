@@ -33,6 +33,12 @@ Recipe entries live in `distillanything/recipes.json`. Each entry has
 Compare performance on representative workloads before making a speed
 claim. [Contribution guide](../CONTRIBUTING.md)
 
+`distill-workflows check-recipe FILE` checks one standalone recipe object
+before you add it to the catalog. It compares original and compiled
+outcomes against every label. Pass `--output-dir DIR` to export a passing
+recipe for replay. Exit code 4 signals a label mismatch, and code 2
+signals an invalid recipe or I/O error.
+
 ## Use recipes from an agent
 
 Install the checkout with `python -m pip install '.[mcp]'`. Start the

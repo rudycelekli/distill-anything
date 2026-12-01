@@ -2,6 +2,9 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Validate standalone contributor recipes with `check-recipe` before
+  adding them to the packaged catalog.
+
 - Prepare verified webhook artifacts from caller-supplied examples through
   the in-memory MCP server.
 
