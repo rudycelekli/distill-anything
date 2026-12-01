@@ -7,11 +7,11 @@ CLI and SDK run offline with zero runtime dependencies.
 
 ## Install the alpha
 
-Use Python 3.11 or newer. Install the wheel directly from GitHub and run the
-packaged demo. It uses synthetic data and runs offline.
+Use Python 3.11 or newer. Install the alpha from PyPI and run the packaged
+demo. It uses synthetic data and runs offline.
 
 ```sh
-python -m pip install "https://github.com/rudycelekli/distill-anything/releases/download/v0.5.0a5/distill_anything_workflows-0.5.0a5-py3-none-any.whl"
+python -m pip install --pre distill-anything-workflows
 distill-workflows demo --output-dir ./distill-demo
 ```
 
@@ -21,8 +21,10 @@ candidate with the original and a direct Python implementation. With
 outputs. The interactive terminal shows a brief table,
 while pipes receive JSON. Use `--format text` or `--format json` to choose.
 Omit `--output-dir` to run without saving evidence files. The
+[PyPI project](https://pypi.org/project/distill-anything-workflows/) and
 [GitHub prerelease](https://github.com/rudycelekli/distill-anything/releases/tag/v0.5.0a5)
-also provides the source distribution and SHA-256 checksums.
+provide the wheel and source distribution. GitHub also lists the release
+checksums.
 
 ## Try a workflow of your own
 
@@ -39,7 +41,8 @@ original workflow's. In the separate cross-platform runtime benchmark,
 direct Python had lower prepared latency in all six comparisons. Both
 reports include replay instructions and measurement limits.
 [Public workload results](docs/public-workload-results.md) ·
-[Cross-platform runtime results](docs/runtime-results.md)
+[Cross-platform runtime results](docs/runtime-results.md) ·
+[Rust JSONL probe](docs/rust-line-probe.md)
 
 ## Try it from a checkout
 
