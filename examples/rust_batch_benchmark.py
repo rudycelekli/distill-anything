@@ -102,8 +102,10 @@ def _run(command, output, wanted, expected):
     return elapsed
 
 
-def benchmark(binary, *, count=32_768, rounds=7, with_orjson=False, installed=False):
+def benchmark(binary, *, count=32_768, rounds=7, with_orjson=False, installed=False, reference_binary=None):
     binary = binary.resolve(strict=True)
+    if reference_binary is not None:
+        reference_binary = reference_binary.resolve(strict=True)
     artifact = compile_workflow(_text_workflow())
     environment = {"python": platform.python_version(), "machine": platform.machine(), "system": platform.system(),
                    "rustc": subprocess.check_output(["rustc", "--version"], text=True).strip()}
@@ -126,6 +128,10 @@ def benchmark(binary, *, count=32_768, rounds=7, with_orjson=False, installed=Fa
                 outputs[name] = root / f"{name}.jsonl"
                 commands[name] = [*cli, str(artifact_path), str(source), "-o", str(outputs[name])]
             commands["rust"] += ["--rust-binary", str(binary)]
+            if reference_binary is not None:
+                outputs["rust_reference"] = root / "rust_reference.jsonl"
+                commands["rust_reference"] = [*cli, str(artifact_path), str(source), "-o",
+                                              str(outputs["rust_reference"]), "--rust-binary", str(reference_binary)]
             for mode in ("stdlib", "orjson") if with_orjson else ("stdlib",):
                 name = f"direct_{mode}"
                 outputs[name] = root / f"{name}.jsonl"
@@ -151,6 +157,8 @@ def benchmark(binary, *, count=32_768, rounds=7, with_orjson=False, installed=Fa
         "scope": "one eligible workflow on generated valid and mixed JSONL fixtures",
         "rounds": rounds, "artifact_sha256": artifact["sha256"], "environment": environment,
         "rust_binary_sha256": sha256(binary.read_bytes()).hexdigest(),
+        **({"rust_reference_sha256": sha256(reference_binary.read_bytes()).hexdigest()}
+           if reference_binary is not None else {}),
         "harness_sha256": sha256(Path(__file__).read_bytes()).hexdigest(),
         "installed_cli": installed, "suites": suites,
     }
@@ -160,6 +168,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", nargs="?", type=Path)
     parser.add_argument("--rust-binary", type=Path)
+    parser.add_argument("--reference-rust-binary", type=Path, help="include a second worker in the paired run")
     parser.add_argument("--cases", type=int, default=32_768)
     parser.add_argument("--rounds", type=int, default=7)
     parser.add_argument("--with-orjson", action="store_true")
@@ -176,7 +185,8 @@ def main():
     if not 100 <= args.cases <= 100_000 or not 3 <= args.rounds <= 25:
         parser.error("--cases must be 100–100000 and --rounds must be 3–25")
     report = benchmark(args.rust_binary, count=args.cases, rounds=args.rounds,
-                       with_orjson=args.with_orjson, installed=args.installed)
+                       with_orjson=args.with_orjson, installed=args.installed,
+                       reference_binary=args.reference_rust_binary)
     write_new(args.output, report)
     print(args.output)
 

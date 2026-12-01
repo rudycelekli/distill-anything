@@ -113,3 +113,30 @@ python -m examples.rust_batch_benchmark rust-batch-mixed-controls.json \
   --installed --with-orjson --rounds 21 \
   --rust-binary native/line-normalization/target/release/distill-jsonl-worker
 ```
+
+## Paired Rust worker trials
+
+Two proposed worker changes were compared with the shipping worker, the
+Python engine, and both direct controls on a single macOS arm64 host.
+Both worker builds in each comparison used Rust 1.100.0. Every arm matched
+the canonical output bytes in all 21 measured rounds. Lower p95 is better.
+
+| Change | Valid p95, shipping → trial | Mixed p95, shipping → trial |
+| --- | ---: | ---: |
+| Fixed-width escapes and integer formatting | 193.238 → 153.504 ms | 156.819 → 164.528 ms |
+| Borrowed string parsing | 185.051 → 168.261 ms | 163.848 → 174.469 ms |
+
+Both trials improved observed valid-input p95 and regressed on mixed inputs.
+The shipping worker remains the recommendation for this workload. The paired
+benchmark can test another worker with `--reference-rust-binary PATH`.
+It rotates the reference worker alongside the candidate in the same run and
+records both binary SHA-256 digests.
+
+To reproduce the trials, build the shipping worker at `05ae3b4` with
+`cargo build --locked --release` and keep the executable. Apply one trial
+patch in a separate checkout with `git apply --unidiff-zero`, then build
+it with the same toolchain. Run the command above with the patched binary
+as `--rust-binary` and the shipping executable as `--reference-rust-binary`.
+
+- [Fixed-width trial patch](../experiments/rust-line-normalization/worker-trials/fixed-width-encoding.patch) · [raw timings](../results/runtime/rust-worker-encoding-trial-macos-arm64.json)
+- [Borrowed string trial patch](../experiments/rust-line-normalization/worker-trials/borrowed-string.patch) · [raw timings](../results/runtime/rust-worker-borrowing-trial-macos-arm64.json)

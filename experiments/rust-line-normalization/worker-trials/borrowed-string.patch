@@ -1,0 +1,68 @@
+diff --git a/native/line-normalization/Cargo.lock b/native/line-normalization/Cargo.lock
+index a6cf96d..0c7c2b0 100644
+--- a/native/line-normalization/Cargo.lock
++++ b/native/line-normalization/Cargo.lock
+@@ -8,0 +9 @@ dependencies = [
++ "serde_core",
+diff --git a/native/line-normalization/Cargo.toml b/native/line-normalization/Cargo.toml
+index 8eeaa59..2e3690b 100644
+--- a/native/line-normalization/Cargo.toml
++++ b/native/line-normalization/Cargo.toml
+@@ -7,0 +8 @@ publish = false
++serde_core = "1"
+diff --git a/native/line-normalization/src/main.rs b/native/line-normalization/src/main.rs
+index 26ffb0a..d4b5a5d 100644
+--- a/native/line-normalization/src/main.rs
++++ b/native/line-normalization/src/main.rs
+@@ -0,0 +1,2 @@
++use serde_core::de::{Deserializer, Visitor};
++use std::fmt;
+@@ -64,0 +67,28 @@ fn normalized_json_string(out: &mut Vec<u8>, text: &str) {
++struct NormalizeRecord<'a> {
++    output: &'a mut Vec<u8>,
++    line: u64,
++}
++
++impl Visitor<'_> for NormalizeRecord<'_> {
++    type Value = ();
++
++    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
++        formatter.write_str("a JSON string within the input byte limit")
++    }
++
++    fn visit_str<E: serde_core::de::Error>(self, text: &str) -> Result<(), E> {
++        if text.len() > MAX_INPUT {
++            return Err(E::custom("input exceeds byte limit"));
++        }
++        let line = self.line;
++        write!(
++            self.output,
++            "{{\"fallback\":false,\"line\":{line},\"reason\":null,\"status\":\"ok\",\"value\":"
++        )
++        .map_err(E::custom)?;
++        normalized_json_string(self.output, text);
++        self.output.extend_from_slice(b"}\n");
++        Ok(())
++    }
++}
++
+@@ -86,11 +116,8 @@ impl<W: Write> Records<W> {
+-            if let Ok(text) = serde_json::from_slice::<String>(wire) {
+-                if text.len() <= MAX_INPUT {
+-                    self.encoded.clear();
+-                    write!(
+-                        self.encoded,
+-                        "{{\"fallback\":false,\"line\":{line},\"reason\":null,\"status\":\"ok\",\"value\":"
+-                    )?;
+-                    normalized_json_string(&mut self.encoded, &text);
+-                    self.encoded.extend_from_slice(b"}\n");
+-                    return self.out.write_all(&self.encoded);
+-                }
++            self.encoded.clear();
++            let mut decoder = serde_json::Deserializer::from_slice(wire);
++            let visitor = NormalizeRecord {
++                output: &mut self.encoded,
++                line,
++            };
++            if decoder.deserialize_str(visitor).is_ok() && decoder.end().is_ok() {
++                return self.out.write_all(&self.encoded);

@@ -1,0 +1,47 @@
+diff --git a/native/line-normalization/Cargo.lock b/native/line-normalization/Cargo.lock
+index a6cf96d..00bbf85 100644
+--- a/native/line-normalization/Cargo.lock
++++ b/native/line-normalization/Cargo.lock
+@@ -8,0 +9 @@ dependencies = [
++ "itoa",
+diff --git a/native/line-normalization/Cargo.toml b/native/line-normalization/Cargo.toml
+index 8eeaa59..01225bf 100644
+--- a/native/line-normalization/Cargo.toml
++++ b/native/line-normalization/Cargo.toml
+@@ -7,0 +8 @@ publish = false
++itoa = "1"
+diff --git a/native/line-normalization/src/main.rs b/native/line-normalization/src/main.rs
+index 26ffb0a..74b5769 100644
+--- a/native/line-normalization/src/main.rs
++++ b/native/line-normalization/src/main.rs
+@@ -28,4 +28,8 @@ fn push_escape(out: &mut Vec<u8>, unit: u16) {
+-    out.extend_from_slice(b"\\u");
+-    for shift in [12, 8, 4, 0] {
+-        out.push(HEX[((unit >> shift) & 0xf) as usize]);
+-    }
++    out.extend_from_slice(&[
++        b'\\',
++        b'u',
++        HEX[(unit >> 12) as usize],
++        HEX[((unit >> 8) & 0xf) as usize],
++        HEX[((unit >> 4) & 0xf) as usize],
++        HEX[(unit & 0xf) as usize],
++    ]);
+@@ -53,0 +58 @@ fn normalized_json_string(out: &mut Vec<u8>, text: &str) {
++            '\0'..='\u{ffff}' => push_escape(out, ch as u16),
+@@ -55,4 +60,3 @@ fn normalized_json_string(out: &mut Vec<u8>, text: &str) {
+-                let mut utf16 = [0; 2];
+-                for &mut unit in ch.encode_utf16(&mut utf16) {
+-                    push_escape(out, unit);
+-                }
++                let code = ch as u32 - 0x10000;
++                push_escape(out, 0xd800 | (code >> 10) as u16);
++                push_escape(out, 0xdc00 | (code & 0x3ff) as u16);
+@@ -89,4 +93,3 @@ impl<W: Write> Records<W> {
+-                    write!(
+-                        self.encoded,
+-                        "{{\"fallback\":false,\"line\":{line},\"reason\":null,\"status\":\"ok\",\"value\":"
+-                    )?;
++                    self.encoded.extend_from_slice(b"{\"fallback\":false,\"line\":");
++                    self.encoded.extend_from_slice(itoa::Buffer::new().format(line).as_bytes());
++                    self.encoded.extend_from_slice(b",\"reason\":null,\"status\":\"ok\",\"value\":");
