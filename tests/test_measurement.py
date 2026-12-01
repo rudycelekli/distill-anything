@@ -94,6 +94,55 @@ class MeasurementTest(unittest.TestCase):
         self.assertEqual(result["status"], "incomplete")
         self.assertIsNone(result["ledger"])
 
+    def test_template_prices_every_repeat_and_preserves_other_cost_gaps(self):
+        for case in self.report["rows"]:
+            for run in case["runs"].values():
+                run["verification_samples_ns"] = [10, 20]
+        rate = {"nanodollars_per_unit": {"numerator": 3, "denominator": 2},
+                "rate_basis": "reference", "rate_sha256": PIN}
+        rates = {"version": 1, "baseline": {"compute": rate, "verification": None},
+                 "candidate": {"compute": None, "verification": rate}}
+        report_pin = digest(self.report)
+        rates_pin = digest(rates)
+        with TemporaryDirectory() as tmp:
+            report, rate_file, destination = (Path(tmp) / name for name in ("report.json", "rates.json", "costs.json"))
+            write_new(report, self.report)
+            write_new(rate_file, rates)
+            command = [sys.executable, "-m", "distillanything", "cost-template", str(report),
+                       "--report-sha256", report_pin, "--timing-rates", str(rate_file),
+                       "--timing-rates-sha256", rates_pin, "-o", str(destination)]
+            subprocess.run(command, check=True, capture_output=True)
+            observations = load(destination)
+        for case_id, attempts in observations["attempts"].items():
+            first, second = attempts["candidate"]
+            self.assertEqual([a["costs"]["verification"]["quantity"] for a in (first, second)], [10, 20])
+            self.assertIsNone(first["costs"]["compute"])
+            self.assertEqual(first["costs"]["verification"]["usage_sha256"], digest({
+                "report_sha256": report_pin, "case": case_id, "variant": "candidate",
+                "repeat": 1, "series": "verification_samples_ns", "quantity_ns": 10,
+            }))
+        result = build_ledger(self.report, observations, report_sha256=report_pin,
+                              observations_sha256=digest(observations))
+        self.assertEqual(result["accepted"], {"baseline": 1, "candidate": 2})
+        self.assertEqual(result["source_counts"], {"illustrative": 12, "unknown": 108})
+        self.assertEqual(result["known_subtotal_nanos"]["baseline"]["compute"], 900)
+        self.assertEqual(result["known_subtotal_nanos"]["candidate"]["verification"], 135)
+        self.assertEqual(result["status"], "incomplete")
+        self.assertIsNone(result["ledger"])
+
+    def test_timing_rates_require_matching_pin_and_complete_requested_samples(self):
+        from distillanything.measurement import cost_template
+
+        report_pin = digest(self.report)
+        rate = {"nanodollars_per_unit": {"numerator": 1, "denominator": 1},
+                "rate_basis": "contracted", "rate_sha256": PIN}
+        rates = {"version": 1, "baseline": {"compute": None, "verification": None},
+                 "candidate": {"compute": None, "verification": rate}}
+        with self.assertRaisesRegex(Invalid, "supplied commitment"):
+            cost_template(self.report, report_sha256=report_pin, timing_rates=rates, timing_rates_sha256=PIN)
+        with self.assertRaisesRegex(Invalid, "complete timing samples"):
+            cost_template(self.report, report_sha256=report_pin, timing_rates=rates, timing_rates_sha256=digest(rates))
+
     def test_hook_into_qualification_excludes_refusals_and_charges_all_costs(self):
         self.attempt("compute", rate(7))
         self.attempt("compute", rate(5), case="b", index=1)

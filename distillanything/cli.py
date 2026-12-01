@@ -44,7 +44,7 @@ def _parser():
         ("check-suite", ("artifact", "suite"), "check exact expected results and refusals"),
         ("evaluate", ("artifact", "suite"), "compare paired outcomes against supplied labels"),
         ("economics", ("ledger",), "summarize cost per independently accepted outcome"),
-        ("cost-template", ("report",), "create a blank cost observations document bound to a paired report"),
+        ("cost-template", ("report",), "create cost observations bound to a paired report"),
         ("measure-costs", ("report", "observations"), "attribute pinned cost evidence to paired attempts"),
         ("sensitivity", ("scenario",), "stress monthly savings and payback"),
         ("qualify", ("report", "policy"), "apply a pinned qualification policy to paired evidence"),
@@ -91,6 +91,9 @@ def _parser():
             command.add_argument("--review-sha256", help="reviewer-supplied review commitment")
         if name in ("cost-template", "measure-costs"):
             command.add_argument("--report-sha256", required=True, help="trusted report commitment")
+        if name == "cost-template":
+            command.add_argument("--timing-rates", help="rates for measured execution and verification wall time")
+            command.add_argument("--timing-rates-sha256", help="trusted timing rate document commitment")
         if name == "measure-costs":
             command.add_argument("--observations-sha256", required=True, help="trusted cost evidence commitment")
             command.add_argument("--ledger-only", action="store_true", help="emit the ledger when coverage is complete")
@@ -214,7 +217,11 @@ def _dispatch(args):
                           oracle=oracle)
         return report, {"REJECT": 4, "INCONCLUSIVE": 3}[report["decision"]]
     if args.command == "cost-template":
-        return cost_template(load(args.report, limit=MAX_REPORT), report_sha256=args.report_sha256), 0
+        if (args.timing_rates is None) != (args.timing_rates_sha256 is None):
+            raise Invalid("supply both --timing-rates and --timing-rates-sha256")
+        return cost_template(load(args.report, limit=MAX_REPORT), report_sha256=args.report_sha256,
+                             timing_rates=load(args.timing_rates) if args.timing_rates else None,
+                             timing_rates_sha256=args.timing_rates_sha256), 0
     if args.command == "measure-costs":
         result = build_ledger(load(args.report, limit=MAX_REPORT), load(args.observations, limit=MAX_REPORT),
                               report_sha256=args.report_sha256, observations_sha256=args.observations_sha256)

@@ -8,6 +8,7 @@ from .evaluate import METHOD
 
 _VARIANTS = ("baseline", "candidate")
 _VERDICTS = ("ACCEPTED", "REJECTED", "INCONCLUSIVE")
+_TIMING_CATEGORIES = {"compute": "samples_ns", "verification": "verification_samples_ns"}
 
 
 def _hash(value):
@@ -105,10 +106,39 @@ def _integer_costs(amounts):
     return floor
 
 
-def cost_template(report, *, report_sha256):
-    """Create an unpriced observations document for each pinned holdout attempt."""
+def _apply_timing_rates(attempts, holdout, report_sha256, rates, rates_sha256, repeats):
+    _pinned(rates, rates_sha256)
+    fields(rates, "version baseline candidate")
+    if type(rates["version"]) is not int or rates["version"] != 1:
+        raise Invalid("unsupported timing rate document version")
+    for variant in _VARIANTS:
+        fields(rates[variant], "compute verification")
+        for category, source in _TIMING_CATEGORIES.items():
+            rate = rates[variant][category]
+            if rate is None:
+                continue
+            fields(rate, "nanodollars_per_unit rate_basis rate_sha256")
+            template = {"kind": "rate", "unit": "nanosecond", **rate}
+            _cost({**template, "quantity": 1, "usage_sha256": report_sha256})
+            for case_id, case in holdout.items():
+                durations = case["runs"][variant].get(source)
+                if (type(durations) is not list or len(durations) != repeats
+                        or any(type(duration) is not int or duration <= 0 for duration in durations)):
+                    raise Invalid("report lacks complete timing samples for a requested cost category")
+                for index, quantity in enumerate(durations):
+                    usage = digest({"report_sha256": report_sha256, "case": case_id, "variant": variant,
+                                    "repeat": index + 1, "series": source, "quantity_ns": quantity})
+                    attempts[case_id][variant][index]["costs"][category] = {
+                        **template, "quantity": quantity, "usage_sha256": usage,
+                    }
+
+
+def cost_template(report, *, report_sha256, timing_rates=None, timing_rates_sha256=None):
+    """Create observations for every holdout attempt, optionally pricing wall timings."""
+    if (timing_rates is None) != (timing_rates_sha256 is None):
+        raise Invalid("supply both the timing rates and their trusted commitment")
     _pinned(report, report_sha256)
-    holdout, _ = _holdout(report)
+    holdout, repeats = _holdout(report)
     attempts = {
         case_id: {
             variant: [{"oracle_evidence_sha256": receipt["evidence_sha256"],
@@ -118,6 +148,8 @@ def cost_template(report, *, report_sha256):
         }
         for case_id, case in holdout.items()
     }
+    if timing_rates is not None:
+        _apply_timing_rates(attempts, holdout, report_sha256, timing_rates, timing_rates_sha256, repeats)
     return {"version": 1, "report_sha256": report_sha256, "attempts": attempts, "allocations": []}
 
 

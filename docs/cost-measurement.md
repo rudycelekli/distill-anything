@@ -45,10 +45,61 @@ distill-workflows cost-template private/report.json \
 
 The template includes both arms and every holdout repeat, including rejected
 and unsupported attempts. It binds each row to its oracle receipt and
-initializes every amount to `null`. Fill the observations from attributable
-records and add any shared allocations. Leave unknown amounts as `null`.
+initializes every amount to `null` by default. Fill the observations from
+attributable records and add any shared allocations. Leave unknown amounts
+as `null`.
 The template contains case identifiers and belongs in the evaluator's
 private workspace.
+
+### Price execution and verification samples
+
+For a paired report with wall-time samples, supply a pinned rate document
+to prefill `compute` and `verification`. Each rate is in USD nanodollars
+per nanosecond. Use `null` for a category whose timing rate is unknown.
+
+```json
+{
+  "version": 1,
+  "baseline": {
+    "compute": {
+      "nanodollars_per_unit": {"numerator": 31, "denominator": 30000},
+      "rate_basis": "reference",
+      "rate_sha256": "<64 lowercase hex characters>"
+    },
+    "verification": null
+  },
+  "candidate": {"compute": null, "verification": null}
+}
+```
+
+```sh
+distill-workflows cost-template private/report.json \
+  --report-sha256 "$TRUSTED_REPORT_SHA256" \
+  --timing-rates private/rates.json --timing-rates-sha256 "$TRUSTED_RATE_DOCUMENT_SHA256" \
+  -o private/observations.json
+```
+
+The command reads `samples_ns` for compute and `verification_samples_ns`
+for verification. It requires one sample per repeat in each requested
+series. Each usage commitment binds the report hash, case ID, variant,
+one-based repeat, series name, and quantity. Both successful and refused
+attempts receive rate observations. Categories outside the supplied timing
+rates remain unknown.
+
+Use an approved contracted rate only when the rate applies to the measured
+wall-time boundary. An execution sample can include fallback CPU and time
+spent waiting. Attribute that usage once. Use `reference` when pricing
+elapsed time for illustration. Other charges, rounding, and shared
+operations still require attributable records.
+
+In the [public webhook timing diagnostic](qualification.md#cost-ledger-and-review),
+pricing both timing categories over 282 cases, five repeats, and two arms
+produced 5,640 illustrative observations. The other 22,560 slots stayed
+unknown, so the cost result remained incomplete and emitted no ledger.
+The conversion used the public macOS list rate and continuous prorating.
+[GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
+
+### Review and build the ledger
 
 `distillanything.measurement.build_ledger` accepts the paired report and
 an observations document, with two separately supplied canonical JSON

@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Populate execution and verification cost observations from pinned timing rates.
+
 - Report supported and refusal latency separately and require supported
   cases to meet the qualification latency gates.
 
