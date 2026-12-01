@@ -1,5 +1,5 @@
 """Portable editor schemas for workflows and webhook scaffolds."""
-from .ir import MAX_ARGUMENT_LENGTH, MAX_NODES, MAX_STEPS, OPS, STEPS, VERSION
+from .ir import ALIAS_BASE_OPS, MAX_ARGUMENT_LENGTH, MAX_NODES, MAX_POINTERS, MAX_STEPS, OPS, STEPS, VERSION
 
 
 _IDENTIFIER = r"^[a-z][a-z0-9_]{0,47}(?![\s\S])"
@@ -22,6 +22,16 @@ def workflow_schema():
         "string_steps": {"minItems": 1, "maxItems": MAX_STEPS, "items": {"enum": sorted(STEPS)}},
         "bundle": {"minItems": 1, "uniqueItems": True, "items": {"minLength": 1}},
     }
+    for op, base in ALIAS_BASE_OPS.items():
+        default = configs[base]["prefixItems"][1:] or [{}]
+        configs[op] = {
+            "minItems": 4, "maxItems": MAX_POINTERS + 2, "items": pointer,
+            "oneOf": [
+                {"prefixItems": [{"const": "required"}, {"const": ""}]},
+                {"prefixItems": [{"const": "default"}, *default]},
+            ],
+            "prefixItems": [{}, {}],
+        }
     rules = [
         {"if": {"properties": {"op": {"const": name}}, "required": ["op"]},
          "then": {"properties": {"config": config, **({"args": {"maxItems": 1}} if name != "bundle" else {})}}}
@@ -88,6 +98,10 @@ def webhook_schema():
                 "type": "object", "additionalProperties": False, "required": ["pointer", "steps"],
                 "properties": {
                     "pointer": {"type": "string", "pattern": _POINTER, "maxLength": MAX_ARGUMENT_LENGTH},
+                    "aliases": {
+                        "type": "array", "minItems": 1, "maxItems": MAX_POINTERS - 1, "uniqueItems": True,
+                        "items": {"type": "string", "pattern": _POINTER, "maxLength": MAX_ARGUMENT_LENGTH},
+                    },
                     "steps": {"type": "array", "maxItems": MAX_STEPS, "items": {"enum": sorted(STEPS)}},
                     "type": {"enum": list(_FIELD_TYPES), "default": "text"},
                     "default": {},

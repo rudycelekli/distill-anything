@@ -17,6 +17,44 @@ SPEC = Path(__file__).resolve().parents[1] / "examples/workflows/webhook-scaffol
 
 
 class WebhookScaffoldTest(unittest.TestCase):
+    def test_aliases_preserve_priority_types_defaults_and_profile_coverage(self):
+        from io import BytesIO
+
+        from distillanything.webhook import profile_webhook
+
+        spec = {"version": 1, "name": "schema_migration", "fields": {
+            "branch": {"pointer": "/new/branch", "aliases": ["/old/name", "/name"], "steps": ["strip", "lower"]},
+            "draft": {"pointer": "/new/draft", "aliases": ["/old/draft"], "type": "boolean", "steps": [],
+                      "default": False},
+            "number": {"pointer": "/new/number", "aliases": ["/old/id"], "type": "integer", "steps": []},
+        }, "examples": []}
+        cases = [
+            ({"new": {"branch": " NEW ", "draft": True, "number": 1}, "old": {"name": "Old", "draft": False, "id": 5}},
+             {"branch": "new", "draft": True, "number": 1}),
+            ({"old": {"name": " Old ", "draft": True, "id": 5}, "name": "Older"},
+             {"branch": "old", "draft": True, "number": 5}),
+            ({"name": " Older ", "old": {"id": 5}}, {"branch": "older", "draft": False, "number": 5}),
+            ({"new": {"draft": 0}, "old": {"name": "old", "draft": True, "id": 5}}, None),
+            ({"new": {"branch": None}, "old": {"name": "old", "id": 5}}, None),
+            ({"new": [], "old": {"name": "old", "id": 5}}, None),
+            ({"new": {"branch": "new"}}, None),
+        ]
+        spec["examples"] = [{"id": f"case_{i}", "input": payload, "expected": label}
+                            for i, (payload, label) in enumerate(cases)]
+        report, code = scaffold_webhook(spec, include_artifact=True)
+        self.assertEqual((report["status"], code), ("match", 0))
+        runner = prepare_artifact(report["artifact"], expected_sha256=report["artifact_sha256"])
+        self.assertIs(runner(json.dumps(cases[2][0])).value["draft"], False)
+        log = BytesIO(b"".join(json.dumps(payload).encode() + b"\n" for payload, _ in cases))
+        coverage, code = profile_webhook(spec, log)
+        self.assertEqual((coverage["ready"], coverage["blocked"], code), (3, 4, 3))
+        self.assertEqual(coverage["fields"]["number"]["missing"], 1)
+        self.assertEqual(coverage["fields"]["draft"]["incompatible"], 2)
+        spec["fields"]["branch"]["aliases"] = ["/new/branch"]
+        with self.assertRaisesRegex(Invalid, "duplicate JSON Pointer") as error:
+            scaffold_webhook(spec)
+        self.assertEqual(error.exception.pointer, "/fields/branch/aliases/0")
+
     def test_scaffold_points_to_invalid_spec_members_and_redacts_summary(self):
         key = "private~key/name"
         spec = {"version": 1, "name": "diagnostics",

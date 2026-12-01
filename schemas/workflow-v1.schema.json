@@ -73,7 +73,10 @@
             "json_integer_at",
             "json_boolean_at",
             "string_steps",
-            "bundle"
+            "bundle",
+            "json_text_at_first",
+            "json_integer_at_first",
+            "json_boolean_at_first"
           ]
         },
         "args": {
@@ -287,6 +290,163 @@
                 "items": {
                   "minLength": 1
                 }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "json_text_at_first"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "config": {
+                "minItems": 4,
+                "maxItems": 18,
+                "items": {
+                  "pattern": "^/(?:[^~]|~[01])*(?![\\s\\S])"
+                },
+                "oneOf": [
+                  {
+                    "prefixItems": [
+                      {
+                        "const": "required"
+                      },
+                      {
+                        "const": ""
+                      }
+                    ]
+                  },
+                  {
+                    "prefixItems": [
+                      {
+                        "const": "default"
+                      },
+                      {}
+                    ]
+                  }
+                ],
+                "prefixItems": [
+                  {},
+                  {}
+                ]
+              },
+              "args": {
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "json_integer_at_first"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "config": {
+                "minItems": 4,
+                "maxItems": 18,
+                "items": {
+                  "pattern": "^/(?:[^~]|~[01])*(?![\\s\\S])"
+                },
+                "oneOf": [
+                  {
+                    "prefixItems": [
+                      {
+                        "const": "required"
+                      },
+                      {
+                        "const": ""
+                      }
+                    ]
+                  },
+                  {
+                    "prefixItems": [
+                      {
+                        "const": "default"
+                      },
+                      {
+                        "pattern": "^(?:0|-?[1-9][0-9]*)(?![\\s\\S])"
+                      }
+                    ]
+                  }
+                ],
+                "prefixItems": [
+                  {},
+                  {}
+                ]
+              },
+              "args": {
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "json_boolean_at_first"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "config": {
+                "minItems": 4,
+                "maxItems": 18,
+                "items": {
+                  "pattern": "^/(?:[^~]|~[01])*(?![\\s\\S])"
+                },
+                "oneOf": [
+                  {
+                    "prefixItems": [
+                      {
+                        "const": "required"
+                      },
+                      {
+                        "const": ""
+                      }
+                    ]
+                  },
+                  {
+                    "prefixItems": [
+                      {
+                        "const": "default"
+                      },
+                      {
+                        "enum": [
+                          "false",
+                          "true"
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "prefixItems": [
+                  {},
+                  {}
+                ]
+              },
+              "args": {
+                "maxItems": 1
               }
             }
           }

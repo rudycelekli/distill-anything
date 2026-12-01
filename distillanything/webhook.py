@@ -8,9 +8,10 @@ from .codec import MAX_DOCUMENT, Invalid, encode
 from .compiler import compile_workflow, prepare_artifact
 from .evaluate import validate_suite
 from .ir import (
-    MAX_ARGUMENT_LENGTH, MAX_NODES, MAX_STEPS, STEPS, Node, Workflow, WorkflowValidationError, parse, pointer_tokens,
+    MAX_ARGUMENT_LENGTH, MAX_NODES, MAX_POINTERS, MAX_STEPS, STEPS, Node, Workflow, WorkflowValidationError,
+    parse, pointer_tokens,
 )
-from .runtime import Outcome, _json_object, _json_pointer_value, check_input, execute
+from .runtime import Outcome, _json_first_pointer_value, _json_object, check_input, execute
 
 
 _FIELD_TYPES = {"text": ("json_text_at", str), "integer": ("json_integer_at", int),
@@ -39,6 +40,27 @@ def _spec_fields(value, path, required, optional=()):
     extra = value.keys() - required - set(optional)
     if extra:
         raise WorkflowValidationError("unexpected member", _member_path(path, min(extra)))
+
+
+def _selector_paths(selector, path):
+    primary = selector["pointer"]
+    aliases = selector.get("aliases", [])
+    if "aliases" in selector and (type(aliases) is not list or not 1 <= len(aliases) < MAX_POINTERS):
+        raise WorkflowValidationError(f"aliases must list 1 to {MAX_POINTERS - 1} JSON Pointers", path + "/aliases")
+    paths = (primary, *aliases)
+    seen = set()
+    for index, pointer in enumerate(paths):
+        location = path + ("/pointer" if index == 0 else f"/aliases/{index - 1}")
+        if type(pointer) is not str or len(pointer) > MAX_ARGUMENT_LENGTH:
+            raise WorkflowValidationError("invalid JSON Pointer", location)
+        try:
+            pointer_tokens(pointer)
+        except Invalid as exc:
+            raise WorkflowValidationError(f"invalid JSON Pointer ({exc})", location) from exc
+        if pointer in seen:
+            raise WorkflowValidationError("duplicate JSON Pointer", location)
+        seen.add(pointer)
+    return paths
 
 
 def _walk_fields(value, pointer):
@@ -78,18 +100,13 @@ def _workflow(name, mapping):
         if not 1 <= len(key) <= MAX_ARGUMENT_LENGTH:
             raise WorkflowValidationError("output key length is outside the workflow limit", "/fields")
         path = _member_path("/fields", key)
-        _spec_fields(selector, path, ("pointer", "steps"), ("type", "default"))
-        pointer, steps = selector["pointer"], selector["steps"]
+        _spec_fields(selector, path, ("pointer", "steps"), ("type", "default", "aliases"))
+        paths = _selector_paths(selector, path)
+        steps = selector["steps"]
         kind = selector.get("type", "text")
         if type(kind) is not str or kind not in _FIELD_TYPES:
             raise WorkflowValidationError("unsupported selector type", path + "/type")
         op, expected_type = _FIELD_TYPES[kind]
-        if type(pointer) is not str or len(pointer) > MAX_ARGUMENT_LENGTH:
-            raise WorkflowValidationError("invalid JSON Pointer", path + "/pointer")
-        try:
-            pointer_tokens(pointer)
-        except Invalid as exc:
-            raise WorkflowValidationError(f"invalid JSON Pointer ({exc})", path + "/pointer") from exc
         if type(steps) is not list or len(steps) > MAX_STEPS:
             raise WorkflowValidationError("invalid normalization steps", path + "/steps")
         for step_index, step in enumerate(steps):
@@ -98,7 +115,8 @@ def _workflow(name, mapping):
         if kind != "text" and steps:
             raise WorkflowValidationError("normalization steps require a text selector", path + "/steps")
         output = f"field_{index}"
-        config = (pointer,)
+        config = paths
+        literal = None
         if "default" in selector:
             default = selector["default"]
             if type(default) is not expected_type:
@@ -109,6 +127,10 @@ def _workflow(name, mapping):
                 raise WorkflowValidationError(f"invalid {kind} default", path + "/default") from exc
             if len(literal) > MAX_ARGUMENT_LENGTH:
                 raise WorkflowValidationError(f"invalid {kind} default", path + "/default")
+        if len(paths) > 1:
+            op += "_first"
+            config = ("default", literal, *paths) if literal is not None else ("required", "", *paths)
+        elif literal is not None:
             config += (literal,)
         nodes.append(Node(output, op, ("source",), config))
         if steps:
@@ -131,7 +153,8 @@ def profile_webhook(spec, source):
     for key in counts:
         selector = spec["fields"][key]
         expected_type = _FIELD_TYPES[selector.get("type", "text")][1]
-        selectors.append((counts[key], pointer_tokens(selector["pointer"]), expected_type, "default" in selector))
+        paths = (selector["pointer"], *selector.get("aliases", ()))
+        selectors.append((counts[key], tuple(map(pointer_tokens, paths)), expected_type, "default" in selector))
     missing = object()
     report = {"version": 1, "workflow": workflow.name, "scope": "unlabeled selector coverage",
               "rows": 0, "invalid_inputs": 0, "ready": 0, "blocked": 0, "fields": counts}
@@ -142,9 +165,9 @@ def profile_webhook(spec, source):
         except Invalid:
             return Outcome("inconclusive")
         ready = True
-        for field, tokens, expected_type, has_default in selectors:
+        for field, paths, expected_type, has_default in selectors:
             try:
-                value = _json_pointer_value(payload, tokens, missing, expected_type=expected_type)
+                value = _json_first_pointer_value(payload, paths, missing, expected_type=expected_type)
             except Invalid:
                 field["incompatible"] += 1
                 ready = False

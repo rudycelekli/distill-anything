@@ -5,7 +5,7 @@ from time import perf_counter_ns
 from unicodedata import normalize
 
 from .codec import MAX_INPUT, Invalid, decode, digest, encode
-from .ir import POINTER_TYPES, Node, pointer_default, pointer_tokens
+from .ir import ALIAS_BASE_OPS, POINTER_TYPES, Node, pointer_default, pointer_tokens
 
 RUNTIME = "python-pure-v1"
 TEXT_STEPS = {
@@ -17,6 +17,7 @@ TEXT_STEPS = {
 
 _ARRAY_INDEX = re.compile(r"(?:0|[1-9][0-9]*)\Z")
 _TYPE_NAMES = {str: "text", int: "integer", bool: "boolean"}
+_MISSING_POINTER = object()
 
 @dataclass(frozen=True)
 class Outcome:
@@ -73,6 +74,25 @@ def _json_pointer_value(value, tokens, default=None, *, expected_type=str):
     return value
 
 
+def _json_first_pointer_value(value, paths, default=None, *, expected_type=str):
+    for tokens in paths:
+        found = _json_pointer_value(value, tokens, _MISSING_POINTER, expected_type=expected_type)
+        if found is not _MISSING_POINTER:
+            return found
+    if default is not None:
+        return default
+    raise Invalid("JSON Pointer does not resolve")
+
+
+def _alias_selector(node):
+    base = ALIAS_BASE_OPS[node.op]
+    mode, literal, *paths = node.config
+    tokens = tuple(pointer_tokens(path) for path in paths)
+    default = pointer_default(base, ("", literal)) if mode == "default" else None
+    expected_type = POINTER_TYPES[base]
+    return lambda value: _json_first_pointer_value(value, tokens, default, expected_type=expected_type)
+
+
 def _operate(node, values):
     value = values[node.args[0]]
     if node.op == "json_object":
@@ -82,6 +102,8 @@ def _operate(node, values):
     if node.op in POINTER_TYPES:
         return _json_pointer_value(value, pointer_tokens(node.config[0]), pointer_default(node.op, node.config),
                                    expected_type=POINTER_TYPES[node.op])
+    if node.op in ALIAS_BASE_OPS:
+        return _alias_selector(node)(value)
     if node.op == "bundle":
         return {key: values[arg] for key, arg in zip(node.config, node.args, strict=True)}
     for step in node.config:
@@ -153,6 +175,9 @@ def _bind(node, indexes):
         default = pointer_default(node.op, node.config)
         expected_type = POINTER_TYPES[node.op]
         return lambda slots: _json_pointer_value(slots[position], tokens, default, expected_type=expected_type)
+    if node.op in ALIAS_BASE_OPS:
+        select = _alias_selector(node)
+        return lambda slots: select(slots[position])
     if node.op == "bundle":
         pairs = tuple(zip(node.config, args, strict=True))
         return lambda slots: {key: slots[index] for key, index in pairs}

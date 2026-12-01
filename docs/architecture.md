@@ -33,11 +33,14 @@ flowchart LR
 | `json_text_at` | record → text | One non-root JSON Pointer through objects and arrays, followed by an optional text default for absent keys or out-of-range indices. Present non-text values and invalid traversal are inconclusive. |
 | `json_integer_at` | record → integer | One non-root JSON Pointer and an optional canonical integer string such as `"0"`. A default covers absent keys or out-of-range indices. |
 | `json_boolean_at` | record → boolean | One non-root JSON Pointer and an optional literal string `"false"` or `"true"`. A default covers absent keys or out-of-range indices. |
+| `json_text_at_first`, `json_integer_at_first`, `json_boolean_at_first` | record → text, integer, or boolean respectively | Default policy (`"required"` or `"default"`), literal (empty when required, otherwise the same format as the corresponding single-pointer op), and 2–16 distinct pointers in priority order. |
 | `string_steps` | text → text | 1–16 ordered steps. Strip Unicode whitespace, lowercase, normalize Unicode NFC, or convert CRLF and CR to LF. |
 | `bundle` | scalar values → record | One distinct key per ordered text, integer, or boolean input. |
 
 JSON Pointer operations require exact types when a value is present.
 Present nulls and invalid traversal produce an inconclusive result.
+Ordered pointer operations keep trying only after an absent key or an
+out-of-range index. The first present value is authoritative.
 
 Each node has `id`, `op`, `args`, `config`, and `observed`. The external
 input is referenced as `input`. Each reference must point backward and have

@@ -145,6 +145,22 @@ Present nulls, wrong types, and invalid traversal produce an inconclusive
 result even when a default is supplied.
 [Typed pull-request template](../distillanything/webhook-template.json)
 
+During a schema migration, list older paths in `aliases`, in priority
+order. The workflow tries the primary `pointer` first. An absent object
+key or out-of-range array index lets it try the next path. A present value
+of the wrong type, a null, or invalid traversal stops the selector with an
+inconclusive outcome. If every path is absent, the selector uses its
+default when supplied. The workflow applies the same normalization steps
+regardless of which path supplies the value.
+
+```json
+{"pointer": "/pull_request/draft", "aliases": ["/is_draft"], "type": "boolean", "steps": [], "default": false}
+```
+
+Use up to 15 distinct aliases per field. The profiler counts a match at
+any supplied path as `matched`. Deploy a runtime that supports aliases
+when loading artifacts generated with this option.
+
 Each example supplies a unique `id`, an `input` object or raw JSON text,
 and an `expected` record with the declared type for every output key. Set
 `expected` to `null` to check an inconclusive result, such as a missing

@@ -8,6 +8,9 @@ VERSION = 1
 MAX_NODES = 64
 MAX_STEPS = 16
 MAX_ARGUMENT_LENGTH = 128
+MAX_POINTERS = 16
+POINTER_TYPES = {"json_text_at": str, "json_integer_at": int, "json_boolean_at": bool}
+ALIAS_BASE_OPS = {f"{op}_first": op for op in POINTER_TYPES}
 OPS = {
     "json_object": ("text", "record"),
     "text_field": ("record", "text"),
@@ -17,8 +20,8 @@ OPS = {
     "string_steps": ("text", "text"),
     "bundle": ("scalar", "record"),
 }
+OPS.update({op: OPS[base] for op, base in ALIAS_BASE_OPS.items()})
 SCALAR_TYPES = frozenset({"text", "integer", "boolean"})
-POINTER_TYPES = {"json_text_at": str, "json_integer_at": int, "json_boolean_at": bool}
 STEPS = frozenset({"strip", "lower", "line_endings", "nfc"})
 ID = re.compile(r"[a-z][a-z0-9_]{0,47}\Z")
 _BAD_POINTER_ESCAPE = re.compile(r"~(?![01])")
@@ -141,6 +144,30 @@ def parse(value):
                 pointer_default(op, config)
             except Invalid as exc:
                 raise WorkflowValidationError(f"invalid {output_type} default", pointer + "/config/1") from exc
+        if op in ALIAS_BASE_OPS:
+            if not 4 <= len(config) <= MAX_POINTERS + 2:
+                raise WorkflowValidationError("expected a default policy and at least two JSON Pointers",
+                                              pointer + "/config")
+            mode, literal, *paths = config
+            if mode not in ("required", "default"):
+                raise WorkflowValidationError("invalid pointer default policy", pointer + "/config/0")
+            try:
+                if mode == "default":
+                    pointer_default(ALIAS_BASE_OPS[op], ("", literal))
+                elif literal:
+                    raise Invalid("required selector has a default")
+            except Invalid as exc:
+                raise WorkflowValidationError(f"invalid {output_type} default", pointer + "/config/1") from exc
+            seen = set()
+            for path_index, path in enumerate(paths, 2):
+                location = f"{pointer}/config/{path_index}"
+                try:
+                    pointer_tokens(path)
+                except Invalid as exc:
+                    raise WorkflowValidationError(str(exc), location) from exc
+                if path in seen:
+                    raise WorkflowValidationError("duplicate JSON Pointer", location)
+                seen.add(path)
         if op == "string_steps" and (not 1 <= len(config) <= MAX_STEPS or not set(config) <= STEPS):
             raise WorkflowValidationError("unsupported string step", pointer + "/config")
         nodes.append(Node(ident, op, tuple(args), tuple(config), observed))
