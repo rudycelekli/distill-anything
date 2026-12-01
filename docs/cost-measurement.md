@@ -38,6 +38,18 @@ silently dropping them from the comparison.
 
 ## Ingest the manifest
 
+```sh
+distill-workflows cost-template private/report.json \
+  --report-sha256 "$TRUSTED_REPORT_SHA256" -o private/observations.json
+```
+
+The template includes both arms and every holdout repeat, including rejected
+and unsupported attempts. It binds each row to its oracle receipt and
+initializes every amount to `null`. Fill the observations from attributable
+records and add any shared allocations. Leave unknown amounts as `null`.
+The template contains case identifiers and belongs in the evaluator's
+private workspace.
+
 `distillanything.measurement.build_ledger` accepts the paired report and
 an observations document, with two separately supplied canonical JSON
 commitments. An observations document has four fields.
@@ -121,6 +133,12 @@ emits an `illustrative` ledger, which cannot satisfy the measured-cost
 gate. A complete report with evidenced zeros, settled amounts, or
 measured usage at contracted rates emits a `measured` ledger for
 independent review.
+
+In the synthetic reviewer rehearsal, a blank template covered 60
+attempts across 30 holdout cases. Passing it to `measure-costs` returned
+exit 3, listed all 600 unknown cost slots, and emitted no ledger.
+Generate the paired report with `python -m examples.reviewer DIR` to
+rehearse the same steps.
 
 The helper validates scope, repeat coverage, commitments, and exact
 arithmetic. It cannot establish that supplied records are authentic,

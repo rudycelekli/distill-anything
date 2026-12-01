@@ -6,8 +6,7 @@ from pathlib import Path
 from distillanything.codec import digest, write_new
 from distillanything.compiler import compile_workflow
 from distillanything.custody import evaluate_protected, export_receipt, freeze
-from distillanything.economics import CATEGORIES
-from distillanything.measurement import build_ledger
+from distillanything.measurement import build_ledger, cost_template
 from distillanything.qualification import qualify
 from distillanything.runtime import capture
 from examples.benchmark import direct_json, make_suite, workflow
@@ -22,26 +21,24 @@ def direct(text):
 
 def _observations(report, report_hash):
     assumptions = digest("synthetic reviewer rehearsal, no monetary evidence")
-    attempts = {}
+    observations = cost_template(report, report_sha256=report_hash)
     for row in report["rows"]:
-        if row["split"] != "holdout":
+        attempts = observations["attempts"].get(row["id"])
+        if attempts is None:
             continue
-        pair = {}
-        for name in ("baseline", "candidate"):
+        for name, rows in attempts.items():
             arm = row["runs"][name]
-            usage = arm["samples_ns"][0] + arm["verification_samples_ns"][0]
-            costs = dict.fromkeys(CATEGORIES)
-            costs["compute"] = {
-                "kind": "rate", "unit": "nanosecond", "quantity": usage,
-                "nanodollars_per_unit": {"numerator": 1, "denominator": 10_000},
-                "rate_basis": "reference",
-                "usage_sha256": digest([report_hash, row["id"], name, usage]),
-                "rate_sha256": assumptions,
-            }
-            pair[name] = [{"oracle_evidence_sha256": arm["oracle_receipts"][0]["evidence_sha256"],
-                           "costs": costs}]
-        attempts[row["id"]] = pair
-    return {"version": 1, "report_sha256": report_hash, "attempts": attempts, "allocations": []}
+            usages = zip(arm["samples_ns"], arm["verification_samples_ns"], strict=True)
+            for index, (attempt, (execution, verification)) in enumerate(zip(rows, usages, strict=True)):
+                usage = execution + verification
+                attempt["costs"]["compute"] = {
+                    "kind": "rate", "unit": "nanosecond", "quantity": usage,
+                    "nanodollars_per_unit": {"numerator": 1, "denominator": 10_000},
+                    "rate_basis": "reference",
+                    "usage_sha256": digest([report_hash, row["id"], name, index, usage]),
+                    "rate_sha256": assumptions,
+                }
+    return observations
 
 
 def rehearse(directory):

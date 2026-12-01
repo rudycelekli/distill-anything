@@ -26,7 +26,9 @@ For your own JSON payloads and expected records, use
    Keep the manifest and original workflow for rollback.
 4. Run `distill evaluate ARTIFACT SUITE --trace TRACE -o REPORT`. Exit codes 3
    and 4 signal inconclusive and rejected evidence. Seek independent review
-   and cost records before accepting an artifact.
+   and cost records before accepting an artifact. Use
+   `distill cost-template REPORT --report-sha256 HASH -o OBSERVATIONS`
+   to bind a blank cost worksheet to a reviewer-pinned paired report.
 5. Run immutable artifacts locally with `distill run ARTIFACT INPUT`.
    Use `distill rollback ARTIFACT INPUT` to execute the original workflow.
 

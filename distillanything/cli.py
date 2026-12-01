@@ -11,7 +11,7 @@ from .drift import compare_windows
 from .economics import sensitivity, summarize
 from .evaluate import evaluate
 from .ir import WorkflowValidationError, parse
-from .measurement import build_ledger
+from .measurement import build_ledger, cost_template
 from .qualification import qualify
 from .runtime import capture, execute, run_workflow
 
@@ -37,6 +37,7 @@ def _parser():
         ("rollback", ("artifact", "input"), "execute the artifact's baseline"),
         ("evaluate", ("artifact", "suite"), "compare paired outcomes against supplied labels"),
         ("economics", ("ledger",), "summarize cost per independently accepted outcome"),
+        ("cost-template", ("report",), "create a blank cost observations document bound to a paired report"),
         ("measure-costs", ("report", "observations"), "attribute pinned cost evidence to paired attempts"),
         ("sensitivity", ("scenario",), "stress monthly savings and payback"),
         ("qualify", ("report", "policy"), "apply a pinned qualification policy to paired evidence"),
@@ -73,8 +74,9 @@ def _parser():
             command.add_argument("--ledger", help="paired cost ledger JSON")
             command.add_argument("--review", help="independent review JSON")
             command.add_argument("--review-sha256", help="reviewer-supplied review commitment")
-        if name == "measure-costs":
+        if name in ("cost-template", "measure-costs"):
             command.add_argument("--report-sha256", required=True, help="trusted report commitment")
+        if name == "measure-costs":
             command.add_argument("--observations-sha256", required=True, help="trusted cost evidence commitment")
             command.add_argument("--ledger-only", action="store_true", help="emit the ledger when coverage is complete")
         if name == "drift":
@@ -158,6 +160,8 @@ def _dispatch(args):
         report = evaluate(load(args.artifact), load(args.suite), trace=trace, repeats=args.repeats,
                           oracle=oracle)
         return report, {"REJECT": 4, "INCONCLUSIVE": 3}[report["decision"]]
+    if args.command == "cost-template":
+        return cost_template(load(args.report, limit=MAX_REPORT), report_sha256=args.report_sha256), 0
     if args.command == "measure-costs":
         result = build_ledger(load(args.report, limit=MAX_REPORT), load(args.observations, limit=MAX_REPORT),
                               report_sha256=args.report_sha256, observations_sha256=args.observations_sha256)

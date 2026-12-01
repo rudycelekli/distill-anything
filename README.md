@@ -129,6 +129,7 @@ can pin and run an approved direct reference from the CLI.
 | `rollback ARTIFACT INPUT` | Execute the original workflow from the manifest |
 | `evaluate ARTIFACT SUITE --trace TRACE` | Run paired evaluation on supplied labels |
 | `economics LEDGER` | Include costs of accepted, rejected, and inconclusive attempts |
+| `cost-template REPORT --report-sha256 SHA` | Start a cost worksheet bound to each holdout attempt |
 | `measure-costs REPORT OBSERVATIONS` | Attribute cost receipts to paired attempts |
 | `sensitivity SCENARIO` | Stress monthly savings and payback |
 | `qualify REPORT POLICY --policy-sha256 SHA` | Apply pinned acceptance thresholds and review |

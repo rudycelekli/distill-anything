@@ -1,8 +1,12 @@
 """Validate attributable measurements and exact cost allocations."""
 import unittest
 from copy import deepcopy
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 
-from distillanything.codec import Invalid, digest
+from distillanything.codec import Invalid, digest, load, write_new
 from distillanything.economics import CATEGORIES
 from distillanything.evaluate import METHOD
 from distillanything.measurement import build_ledger
@@ -64,6 +68,31 @@ class MeasurementTest(unittest.TestCase):
         self.observations["allocations"].append({"variant": arm, "category": category,
                                                  "weights": weights, "observation": amount,
                                                  "allocation_sha256": PIN})
+
+    def test_cli_template_binds_every_holdout_repeat_without_inventing_costs(self):
+        self.report["rows"].append({**row("development"), "split": "development"})
+        pin = digest(self.report)
+        with TemporaryDirectory() as tmp:
+            report, template = (Path(tmp) / name for name in ("report.json", "observations.json"))
+            write_new(report, self.report)
+            command = [sys.executable, "-m", "distillanything", "cost-template", str(report), "-o", str(template),
+                       "--report-sha256"]
+            denied = subprocess.run(command + [PIN], capture_output=True)
+            self.assertEqual(denied.returncode, 2)
+            self.assertFalse(template.exists())
+            subprocess.run(command + [pin], check=True, capture_output=True)
+            observations = load(template)
+        self.assertEqual(set(observations["attempts"]), {"a", "b", "c"})
+        for case, pair in self.observations["attempts"].items():
+            for arm, attempts in pair.items():
+                self.assertEqual(observations["attempts"][case][arm], [
+                    {"oracle_evidence_sha256": attempt["oracle_evidence_sha256"],
+                     "costs": dict.fromkeys(CATEGORIES)} for attempt in attempts
+                ])
+        result = build_ledger(self.report, observations, report_sha256=pin, observations_sha256=digest(observations))
+        self.assertEqual(result["source_counts"], {"unknown": 120})
+        self.assertEqual(result["status"], "incomplete")
+        self.assertIsNone(result["ledger"])
 
     def test_hook_into_qualification_excludes_refusals_and_charges_all_costs(self):
         self.attempt("compute", rate(7))

@@ -105,6 +105,22 @@ def _integer_costs(amounts):
     return floor
 
 
+def cost_template(report, *, report_sha256):
+    """Create an unpriced observations document for each pinned holdout attempt."""
+    _pinned(report, report_sha256)
+    holdout, _ = _holdout(report)
+    attempts = {
+        case_id: {
+            variant: [{"oracle_evidence_sha256": receipt["evidence_sha256"],
+                       "costs": dict.fromkeys(CATEGORIES)}
+                      for receipt in case["runs"][variant]["oracle_receipts"]]
+            for variant in _VARIANTS
+        }
+        for case_id, case in holdout.items()
+    }
+    return {"version": 1, "report_sha256": report_sha256, "attempts": attempts, "allocations": []}
+
+
 def build_ledger(report, observations, *, report_sha256, observations_sha256):
     """Build a paired ledger from pinned observations, retaining gaps separately."""
     _pinned(report, report_sha256)

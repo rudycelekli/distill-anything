@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Generate a pinned cost observations worksheet with `cost-template`,
+  leaving unmeasured amounts explicitly unknown.
+
 - Allow explicit text defaults for absent webhook fields and array entries
   while preserving refusals for wrong types and invalid JSON.
 
