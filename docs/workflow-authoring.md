@@ -124,3 +124,21 @@ To run the artifact over an existing log with one webhook object per line:
 distill-workflows run-batch my-workflow/artifact.json webhook-events.jsonl \
   --input-format raw -o results.jsonl
 ```
+
+## Check changes against your original examples
+
+Edit the exported `workflow.json` and compile it to a new artifact. Keep
+the original `suite.json` as the expected behavior for a regression check.
+
+```sh
+distill-workflows compile my-workflow/workflow.json -o revised.artifact.json
+distill-workflows check-suite revised.artifact.json my-workflow/suite.json
+```
+
+`check-suite` runs the verified artifact once per label and checks the
+exact output or expected refusal. It exits 0 for a complete match, 4 for
+a mismatch, and 2 for invalid evidence. The report includes case IDs,
+statuses, and fallback use. It omits input and expected values. To pin
+the inputs in CI, pass `--artifact-sha256` and `--suite-sha256`. Use
+`--trace` when you want to verify the original extraction trace as well.
+Keep separately controlled holdouts for [qualification](qualification.md).

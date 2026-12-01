@@ -112,6 +112,9 @@ jobs:
               assert checked["status"] == "match" and len(checked["checks"]) == 3
               subprocess.run([cli, "verify", str(scaffold / "artifact.json"),
                               "--artifact-sha256", checked["artifact_sha256"]], check=True)
+              recheck = subprocess.check_output([cli, "check-suite", str(scaffold / "artifact.json"),
+                                                 str(scaffold / "suite.json")])
+              assert json.loads(recheck)["matched"] == 3
               event = b'{"repository":{"full_name":"acme/widgets"},"issue":{"labels":[]}}\n'
               replay = subprocess.run([cli, "run-batch", str(scaffold / "artifact.json"), "--input-format", "raw"],
                                       input=event, capture_output=True, check=True)

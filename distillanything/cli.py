@@ -35,6 +35,7 @@ def _parser():
         ("compare-batch", ("artifact",), "compare Python and Rust batch speed and exact outputs"),
         ("verify-batch-receipt", ("receipt", "artifact"), "replay and verify a matching batch receipt"),
         ("rollback", ("artifact", "input"), "execute the artifact's baseline"),
+        ("check-suite", ("artifact", "suite"), "check exact expected results and refusals"),
         ("evaluate", ("artifact", "suite"), "compare paired outcomes against supplied labels"),
         ("economics", ("ledger",), "summarize cost per independently accepted outcome"),
         ("cost-template", ("report",), "create a blank cost observations document bound to a paired report"),
@@ -49,10 +50,12 @@ def _parser():
             command.add_argument(arg, help="recipe name from catalog" if arg == "recipe" else "path to a JSON document")
         command.add_argument("-o", "--output", help="publish to a new JSONL file" if name == "run-batch"
                              else "publish to a new JSON file")
-        if name in ("compile", "evaluate", "verify", "inspect"):
+        if name in ("compile", "evaluate", "verify", "inspect", "check-suite"):
             command.add_argument("--trace", help="path to matching trace JSON")
-        if name in ("run", "rollback", "verify", "run-batch"):
+        if name in ("run", "rollback", "verify", "run-batch", "check-suite"):
             command.add_argument("--artifact-sha256", help="trusted expected artifact commitment")
+        if name == "check-suite":
+            command.add_argument("--suite-sha256", help="trusted expected label suite commitment")
         if name == "run-batch":
             command.add_argument("input", nargs="?", default="-", help="UTF-8 line stream from a file or stdin")
             command.add_argument("--input-format", choices=("json-string", "raw"), default="json-string",
@@ -155,6 +158,13 @@ def _dispatch(args):
         outcome = (execute(baseline, value) if args.command == "rollback"
                    else run_workflow(candidate, baseline, value))
         return asdict(outcome), (0 if outcome.status == "ok" else 3)
+    if args.command == "check-suite":
+        from .checks import check_suite
+
+        trace = load(args.trace) if args.trace else None
+        result = check_suite(load(args.artifact), load(args.suite), artifact_sha256=args.artifact_sha256,
+                             suite_sha256=args.suite_sha256, trace=trace)
+        return result, 0 if result["status"] == "match" else 4
     if args.command == "evaluate":
         trace = load(args.trace) if args.trace else None
         oracle = None

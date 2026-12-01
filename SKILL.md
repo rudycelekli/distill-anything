@@ -24,7 +24,9 @@ For your own JSON payloads and expected records, use
    hashes that may identify low-entropy values.
 3. Compile with `distill compile WORKFLOW --trace TRACE -o ARTIFACT`.
    Keep the manifest and original workflow for rollback.
-4. Run `distill evaluate ARTIFACT SUITE --trace TRACE -o REPORT`. Exit codes 3
+4. Use `distill check-suite ARTIFACT SUITE` to check saved exact labels
+   after a workflow change.
+   Run `distill evaluate ARTIFACT SUITE --trace TRACE -o REPORT`. Exit codes 3
    and 4 signal inconclusive and rejected evidence. Seek independent review
    and cost records before accepting an artifact. Use
    `distill cost-template REPORT --report-sha256 HASH -o OBSERVATIONS`

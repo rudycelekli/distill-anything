@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Recheck edited, recompiled workflows against saved exact labels with
+  `check-suite`, using exit codes suitable for CI.
+
 - Add a developer trial and `scaffold-webhook --summary` for sharing check
   counts without workflow, field, or case identifiers.
 

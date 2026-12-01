@@ -5,9 +5,10 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from distillanything.codec import Invalid, load, write_new
-from distillanything.compiler import prepare_artifact
+from distillanything.codec import Invalid, digest, load, write_new
+from distillanything.compiler import compile_workflow, prepare_artifact
 from distillanything.evaluate import validate_suite
+from distillanything.ir import parse
 from distillanything.webhook import scaffold_webhook
 
 
@@ -15,6 +16,39 @@ SPEC = Path(__file__).resolve().parents[1] / "examples/workflows/webhook-scaffol
 
 
 class WebhookScaffoldTest(unittest.TestCase):
+    def test_exported_suite_detects_regressions_to_a_recompiled_workflow(self):
+        with TemporaryDirectory() as temp:
+            bundle = Path(temp) / "export"
+            scaffold_webhook(load(SPEC), bundle)
+            suite = bundle / "suite.json"
+            suite_pin = digest(load(suite))
+            artifact = bundle / "artifact.json"
+            command = [sys.executable, "-m", "distillanything", "check-suite"]
+            original = subprocess.run(command + [str(artifact), str(suite), "--suite-sha256", suite_pin],
+                                      check=True, capture_output=True)
+            report = json.loads(original.stdout)
+            self.assertEqual(report["matched"], 3)
+            self.assertEqual(report["checks"][-1],
+                             {"case": "invalid_label", "status": "inconclusive", "matched": True, "fallback": False})
+            self.assertEqual(report["suite_sha256"], suite_pin)
+
+            edited = load(bundle / "workflow.json")
+            normalization = next(node for node in edited["nodes"] if node["op"] == "string_steps")
+            normalization["config"].remove("lower")
+            replacement = bundle / "edited.artifact.json"
+            write_new(replacement, compile_workflow(parse(edited)))
+            failed = subprocess.run(command + [str(replacement), str(suite)], capture_output=True)
+            self.assertEqual(failed.returncode, 4)
+            self.assertEqual(json.loads(failed.stdout)["checks"][0],
+                             {"case": "labeled_issue", "status": "ok", "matched": False, "fallback": False})
+            self.assertNotIn(b"BUG", failed.stdout)
+            self.assertEqual(load(artifact)["sha256"], report["artifact_sha256"])
+
+            denied = subprocess.run(command + [str(artifact), str(suite), "--suite-sha256", "0" * 64],
+                                    capture_output=True)
+            self.assertEqual(denied.returncode, 2)
+            self.assertFalse(denied.stdout)
+
     def test_cli_checks_and_exports_a_replayable_workflow(self):
         with TemporaryDirectory() as temp:
             target = Path(temp) / "export"

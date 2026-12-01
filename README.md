@@ -127,6 +127,7 @@ can pin and run an approved direct reference from the CLI.
 | `compare-batch ARTIFACT INPUT --rust-binary PATH` | Compare cold CLI speed and exact JSONL output on your file |
 | `verify-batch-receipt RECEIPT ARTIFACT INPUT --rust-binary PATH` | Replay both backends and verify a matching receipt |
 | `rollback ARTIFACT INPUT` | Execute the original workflow from the manifest |
+| `check-suite ARTIFACT SUITE` | Fail a regression check if any expected output or refusal changes |
 | `evaluate ARTIFACT SUITE --trace TRACE` | Run paired evaluation on supplied labels |
 | `economics LEDGER` | Include costs of accepted, rejected, and inconclusive attempts |
 | `cost-template REPORT --report-sha256 SHA` | Start a cost worksheet bound to each holdout attempt |
