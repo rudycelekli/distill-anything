@@ -1,5 +1,17 @@
 name: Test
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: GitHub release tag to smoke-test
+        required: true
+        type: string
+      wheel_sha256:
+        description: Expected SHA-256 of the published wheel
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
@@ -18,25 +30,44 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: ${{ matrix.python }}
-      - name: Build and install the wheel on this runner
+      - name: Install the checkout or the pinned release wheel
         shell: python
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          WHEEL_SHA256: ${{ inputs.wheel_sha256 }}
         run: |
           import os
           from pathlib import Path
+          import re
           import subprocess
           import sys
 
-          output = Path(os.environ["RUNNER_TEMP"]) / "distill-wheels"
           pip = [sys.executable, "-m", "pip"]
-          subprocess.run(pip + ["wheel", "--no-deps", ".", "--wheel-dir", str(output)], check=True)
-          wheel, = output.glob("*.whl")
-          subprocess.run(pip + ["install", "--no-deps", str(wheel)], check=True)
+          tag = os.environ["RELEASE_TAG"]
+          if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
+              expected = os.environ["WHEEL_SHA256"]
+              if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:(?:a|b|rc)[0-9]+)?", tag):
+                  raise SystemExit("Expected a version tag such as v0.5.0a5")
+              if not re.fullmatch("[0-9a-f]{64}", expected):
+                  raise SystemExit("Expected a lowercase SHA-256 digest")
+              filename = f"distill_anything_workflows-{tag[1:]}-py3-none-any.whl"
+              repository = os.environ["GITHUB_REPOSITORY"]
+              wheel = f"https://github.com/{repository}/releases/download/{tag}/{filename}#sha256={expected}"
+              print(f"Installing {filename} with SHA-256 {expected}", flush=True)
+          else:
+              output = Path(os.environ["RUNNER_TEMP"]) / "distill-wheels"
+              subprocess.run(pip + ["wheel", "--no-deps", ".", "--wheel-dir", str(output)], check=True)
+              local_wheel, = output.glob("*.whl")
+              wheel = str(local_wheel)
+          subprocess.run(pip + ["install", "--no-deps", wheel], check=True)
       - name: Verify the installed entry points outside the checkout
         shell: python
         working-directory: ${{ runner.temp }}
         env:
           SOURCE_PATH: ${{ github.workspace }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
+          import importlib.metadata
           import json
           import os
           from pathlib import Path
@@ -45,6 +76,9 @@ jobs:
           import sys
 
           source = Path(os.environ["SOURCE_PATH"])
+          tag = os.environ["RELEASE_TAG"]
+          if tag:
+              assert importlib.metadata.version("distill-anything-workflows") == tag[1:]
           demo = Path("installed-demo")
           ticket = demo / "ticket_extraction"
           artifact = str(ticket / "artifact.json")
