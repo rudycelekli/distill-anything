@@ -5,6 +5,8 @@ whether they are worth using. Distill Anything compares the compiled artifact,
 the original workflow, and hand-written Python on the same inputs. The core
 CLI and SDK run offline with zero runtime dependencies.
 
+[Project status, measured results, and next milestones](docs/status.md)
+
 ## Install the alpha
 
 Use Python 3.11 or newer. Install the alpha from PyPI and run the packaged

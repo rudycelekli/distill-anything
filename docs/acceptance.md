@@ -2,6 +2,8 @@
 
 **Decision** INCONCLUSIVE for promotion. Research alpha `0.5.0a5`.
 The first measured comparison below is retained from `0.1.0`.
+See [project status and next milestones](status.md) for the current release,
+benchmark, and developer-trial evidence.
 
 The local build follows the supplied *DistillAnything Success Criteria* brief
 (SHA-256 `b61fbce239af92a9e21f572372e8d1e919baaf5fb6f2f0dfaa51a58632253786`).
