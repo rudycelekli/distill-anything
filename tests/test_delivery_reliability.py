@@ -50,7 +50,7 @@ write_new(sys.argv[1], {"partial": True})
                     ready = Queue(maxsize=1)
                     reader = Thread(target=lambda: ready.put(process.stdout.readline()), daemon=True)
                     reader.start()
-                    self.assertEqual(ready.get(timeout=10), b"READY\n")
+                    self.assertEqual(ready.get(timeout=10).rstrip(b"\r\n"), b"READY")
                     self.assertFalse(target.exists())
                 finally:
                     if process.poll() is None:

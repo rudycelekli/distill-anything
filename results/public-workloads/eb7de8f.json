@@ -1,0 +1,196 @@
+{
+  "cold_scope": "one deterministic holdout case per workload, fresh Python process, shared OS file cache",
+  "compiler_commit": "eb7de8ff5d68e32f6cd67a3e3433f1cb8caeb50c",
+  "compiler_version": "0.5.0a5",
+  "host": {
+    "machine": "arm64",
+    "platform": "Darwin",
+    "python": "3.13.13"
+  },
+  "index_sha256": "f828c89d80a3673f2e7911a3d19223afbb03a59257a2653dbd6ff1b109528be0",
+  "labeler_sha256": "dab7c67d397825660b1aa88a23179685838c6f79dc1543fe7652d656d3788703",
+  "repeats_per_arm": 15,
+  "run_completed_at_utc": "2026-12-01T03:17:14+00:00",
+  "schema_version": 1,
+  "sources": [
+    {
+      "name": "spdx-licenses.json",
+      "sha256": "1a220bf78a5e9de811e1f45efba0bdf0f72454ac05ef84c035e2dbb540496d80",
+      "url": "https://raw.githubusercontent.com/spdx/license-list-data/8a04f0303d95c4f932210b118588c662665bd383/json/licenses.json"
+    },
+    {
+      "name": "UnicodeData.txt",
+      "sha256": "36018e68657fdcb3485f636630ffe8c8532e01c977703d2803f5b89d6c5feafb",
+      "url": "https://www.unicode.org/Public/14.0.0/ucd/UnicodeData.txt"
+    },
+    {
+      "name": "SpecialCasing.txt",
+      "sha256": "c667b45908fd269af25fd55d2fc5bbc157fb1b77675936e25c513ce32e080334",
+      "url": "https://www.unicode.org/Public/14.0.0/ucd/SpecialCasing.txt"
+    },
+    {
+      "name": "Blocks.txt",
+      "sha256": "598870dddef7b34b5a972916528c456aff2765b79cd4f9647fb58ceb767e7f17",
+      "url": "https://www.unicode.org/Public/14.0.0/ucd/Blocks.txt"
+    },
+    {
+      "name": "Python-3.13.0.tar.xz",
+      "sha256": "086de5882e3cb310d4dca48457522e2e48018ecd43da9cdf827f6a0759efb07d",
+      "url": "https://www.python.org/ftp/python/3.13.0/Python-3.13.0.tar.xz"
+    }
+  ],
+  "warm_scope": "single process, serial, randomized variant order, loaded artifacts",
+  "warm_summary": "median and nearest-rank p95 across per-case execution medians on supported public holdout cases",
+  "workloads": {
+    "python_document_newlines": {
+      "accepted_cases_all_splits": {
+        "baseline": 265,
+        "candidate": 265,
+        "direct": 265
+      },
+      "case_count": 265,
+      "cold_cli": {
+        "candidate_median_ns": 84627541,
+        "rollback_median_ns": 90073708
+      },
+      "critical_case_count": 1,
+      "critical_cases_accepted": {
+        "baseline": 1,
+        "candidate": 1,
+        "direct": 1
+      },
+      "decision": "INCONCLUSIVE",
+      "fingerprints": {
+        "artifact_sha256": "729c34717a034b3db35a6c4a1d258c919f6922ec5fad691e763646d45624b1f7",
+        "cold_report_sha256": "0fb939ce3c11020d7e6f99bf35d804bcf668a531e6152fa07f4d2344a6101607",
+        "report_sha256": "2bb7d0bf7f4b97a51d07fb2111227f8fbfee50c513f20a8cfe3a3d3f7d1d0178",
+        "suite_sha256": "76b2aabc1091f468b527602397f38ce010c133920e535446ec4ba4928112ee63"
+      },
+      "holdout": {
+        "arms": {
+          "baseline": {
+            "accepted_cases": 68,
+            "fallback_invocations": 0,
+            "median_ns": 66958.5,
+            "p95_ns": 72916
+          },
+          "candidate": {
+            "accepted_cases": 68,
+            "fallback_invocations": 0,
+            "median_ns": 2562.5,
+            "p95_ns": 4250
+          },
+          "direct": {
+            "accepted_cases": 68,
+            "fallback_invocations": 0,
+            "median_ns": 2458.0,
+            "p95_ns": 4042
+          }
+        },
+        "candidate_vs_baseline_one_sided_quality_lower_bound_95": -0.0843396433506254,
+        "clusters": 34,
+        "supported_cases": 68
+      }
+    },
+    "spdx_license_inventory": {
+      "accepted_cases_all_splits": {
+        "baseline": 681,
+        "candidate": 681,
+        "direct": 681
+      },
+      "case_count": 681,
+      "cold_cli": {
+        "candidate_median_ns": 54789417,
+        "rollback_median_ns": 55829959
+      },
+      "critical_case_count": 1,
+      "critical_cases_accepted": {
+        "baseline": 1,
+        "candidate": 1,
+        "direct": 1
+      },
+      "decision": "INCONCLUSIVE",
+      "fingerprints": {
+        "artifact_sha256": "d129114e014653259ac02c2a12366b358ee231cfbe606d3a095ce8974661eff3",
+        "cold_report_sha256": "3b7aafa606552dbea252f4a5e5894fddbcfffa5a99835d28d956ecb102cf947e",
+        "report_sha256": "30cb19f57aae82e88522f8fdce8e11d87744f2de665cfd4fafb7da71f17d4383",
+        "suite_sha256": "0f6b150d206f7a9af91a9bc4bbfcab34705334ffeca496c391922ac0c9ef04fc"
+      },
+      "holdout": {
+        "arms": {
+          "baseline": {
+            "accepted_cases": 187,
+            "fallback_invocations": 0,
+            "median_ns": 112167,
+            "p95_ns": 119792
+          },
+          "candidate": {
+            "accepted_cases": 187,
+            "fallback_invocations": 0,
+            "median_ns": 6083,
+            "p95_ns": 6583
+          },
+          "direct": {
+            "accepted_cases": 187,
+            "fallback_invocations": 0,
+            "median_ns": 6250,
+            "p95_ns": 7000
+          }
+        },
+        "candidate_vs_baseline_one_sided_quality_lower_bound_95": -0.030106198694773118,
+        "clusters": 98,
+        "supported_cases": 187
+      }
+    },
+    "unicode_lowercase": {
+      "accepted_cases_all_splits": {
+        "baseline": 1434,
+        "candidate": 1434,
+        "direct": 1434
+      },
+      "case_count": 1434,
+      "cold_cli": {
+        "candidate_median_ns": 83488625,
+        "rollback_median_ns": 80096917
+      },
+      "critical_case_count": 1,
+      "critical_cases_accepted": {
+        "baseline": 1,
+        "candidate": 1,
+        "direct": 1
+      },
+      "decision": "INCONCLUSIVE",
+      "fingerprints": {
+        "artifact_sha256": "c06bc2f4dd484849a9b11e8ba73fc98966fee90e9e3ff9d7787fc0ef0185413f",
+        "cold_report_sha256": "c2e93d960bb7a105aa0904d4959c1d3bb76495cec3a9162e186331988f02db25",
+        "report_sha256": "840285445eed92353713cbc1a9c0999aa7bca409e4504de3a3efedcf4e3df236",
+        "suite_sha256": "e5cc1c6ebbb3543a448ebb443c7ffc25a8dd44915e1812767e82d475eb07fbd6"
+      },
+      "holdout": {
+        "arms": {
+          "baseline": {
+            "accepted_cases": 421,
+            "fallback_invocations": 0,
+            "median_ns": 22542,
+            "p95_ns": 24166
+          },
+          "candidate": {
+            "accepted_cases": 421,
+            "fallback_invocations": 0,
+            "median_ns": 750,
+            "p95_ns": 792
+          },
+          "direct": {
+            "accepted_cases": 421,
+            "fallback_invocations": 0,
+            "median_ns": 750,
+            "p95_ns": 792
+          }
+        },
+        "candidate_vs_baseline_one_sided_quality_lower_bound_95": -0.3481636551311608,
+        "clusters": 7,
+        "supported_cases": 421
+      }
+    }
+  }
+}
