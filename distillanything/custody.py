@@ -17,6 +17,7 @@ from .reference import load_reference, reference_digest
 
 COHORTS = evaluator.PROTECTED_SPLITS
 MIN_PUBLIC_CLUSTERS = 10
+MIN_P95_CLUSTERS = 20
 
 
 def _installed_source():
@@ -140,27 +141,33 @@ def _bound_report(lock, report, policy):
     return rows
 
 
-def _aggregate(rows):
-    if len({row["cluster"] for row in rows}) < MIN_PUBLIC_CLUSTERS:
+def _aggregate(rows, *, include_p95):
+    clusters = len({row["cluster"] for row in rows})
+    if clusters < MIN_PUBLIC_CLUSTERS:
         return {"suppressed": True}
-    return {"cases": len(rows), "accepted": {
+    samples = {name: [median(row["runs"][name]["samples_ns"]) for row in rows] for name in VARIANTS}
+    aggregate = {"cases": len(rows), "accepted": {
         name: sum(row["runs"][name]["accepted"] for row in rows) for name in VARIANTS
-    }, "median_case_latency_ns": {
-        name: median(median(row["runs"][name]["samples_ns"]) for row in rows) for name in VARIANTS
-    }}
+    }, "median_case_latency_ns": {name: median(values) for name, values in samples.items()}}
+    if include_p95:
+        aggregate["p95_case_latency_ns"] = (
+            {name: evaluator._p95(values) for name, values in samples.items()}
+            if clusters >= MIN_P95_CLUSTERS else {"suppressed": True}
+        )
+    return aggregate
 
 
-def export_receipt(lock, report, *, lock_sha256, report_sha256):
+def export_receipt(lock, report, *, lock_sha256, report_sha256, include_p95=False):
     """Project a separately pinned private report into publication-safe aggregate fields."""
     policy = _lock(lock, lock_sha256)
     _pin(report, report_sha256)
     rows = _bound_report(lock, report, policy)
     cohorts = {
-        split: {"supported": _aggregate([row for row in rows[split] if row["supported"]]),
-                "unsupported": _aggregate([row for row in rows[split] if not row["supported"]])}
+        split: {"supported": _aggregate([row for row in rows[split] if row["supported"]], include_p95=include_p95),
+                "unsupported": _aggregate([row for row in rows[split] if not row["supported"]], include_p95=include_p95)}
         for split in COHORTS
     }
-    return {"version": 2, "kind": "protected-holdout-aggregate",
+    return {"version": 3 if include_p95 else 2, "kind": "protected-holdout-aggregate",
             "custody": "requires external reviewer attribution",
             "lock_sha256": lock_sha256, "artifact_sha256": policy["artifact_sha256"],
             "private_report_commitment": digest({"domain": "distill-holdout-public-v1",
@@ -168,7 +175,8 @@ def export_receipt(lock, report, *, lock_sha256, report_sha256):
                                                  "report_sha256": report_sha256}),
             "profile": policy["profile"], "baseline_kind": lock["baseline_kind"],
             "repeats": lock["repeats"],
-            "minimum_public_clusters": MIN_PUBLIC_CLUSTERS, "cohorts": cohorts}
+            "minimum_public_clusters": MIN_PUBLIC_CLUSTERS, "cohorts": cohorts,
+            **({"minimum_p95_clusters": MIN_P95_CLUSTERS} if include_p95 else {})}
 
 
 def review_record(lock, report, ledger, *, lock_sha256, report_sha256, reviewer, decision):
@@ -224,6 +232,8 @@ def _parser():
         command.add_argument("--lock-sha256", required=True)
         command.add_argument("--report-sha256", required=True)
         command.add_argument("-o", "--output", required=True)
+        if action == "export":
+            command.add_argument("--include-p95", action="store_true", help="include tail latency for eligible cohorts")
         if action in ("review", "qualify"):
             command.add_argument("ledger")
         if action == "qualify":
@@ -251,7 +261,9 @@ def main(argv=None):
         else:
             action = export_receipt
             extra = {}
-            if args.action == "review":
+            if args.action == "export":
+                extra = {"include_p95": args.include_p95}
+            elif args.action == "review":
                 action = review_record
                 extra = {"ledger": load(args.ledger, limit=MAX_REPORT), "reviewer": args.reviewer,
                          "decision": args.decision}

@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Export reviewer-approved p95 latency for protected cohorts with at least twenty clusters.
+
 - Apply pinned evidence of zero per-attempt cost by arm and category when creating cost worksheets.
 
 - Show which parts of a batch result changed during workflow comparisons, with the first affected line for each part.

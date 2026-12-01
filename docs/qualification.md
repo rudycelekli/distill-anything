@@ -94,6 +94,8 @@ accepted outcomes or zero candidate cost as a zero contribution to the lower
 bound. Study planning and interpretation require an independent sampling
 design.
 
+### Latency
+
 Timing reflects the runner recorded in the provided report. For each arm,
 qualification takes the median of the repeats for each case, then reports
 the median and nearest-rank p95 of those case medians in nanoseconds.

@@ -41,9 +41,9 @@ class CustodyTest(unittest.TestCase):
         self.oracle = SyntheticOracle()
         self.lock = self._freeze()
 
-    def _freeze(self, **options):
+    def _freeze(self, *, repeats=1, **options):
         return freeze(self.artifact, self.suite, artifact_sha256=self.artifact["sha256"],
-                      profile="mvp", repeats=1, oracle=self.oracle, **options)
+                      profile="mvp", repeats=repeats, oracle=self.oracle, **options)
 
     def _evaluate(self, lock=None, **options):
         lock = self.lock if lock is None else lock
@@ -58,6 +58,7 @@ class CustodyTest(unittest.TestCase):
         self.assertEqual(receipt["minimum_public_clusters"], 10)
         self.assertEqual(receipt["cohorts"]["holdout"]["supported"]["cases"], 12)
         self.assertEqual(receipt["cohorts"]["holdout"]["supported"]["accepted"]["candidate"], 12)
+        self.assertNotIn("p95_case_latency_ns", receipt["cohorts"]["holdout"]["supported"])
         self.assertEqual(receipt["cohorts"]["shift"]["supported"], {"suppressed": True})
         self.assertEqual(receipt["baseline_kind"], "embedded_original")
         self.assertNotIn(digest(report).encode(), encode(receipt))
@@ -65,6 +66,28 @@ class CustodyTest(unittest.TestCase):
         self.assertNotIn(self.lock["public_commitment_nonce"].encode(), encode(receipt))
         self.assertNotIn(b"private-", encode(receipt))
         self.assertNotIn("evaluation_disposition", receipt)
+
+    def test_opt_in_p95_uses_per_case_medians_and_requires_twenty_clusters(self):
+        self.suite["cases"].extend(_case(i) for i in range(13, 21))
+        lock = self._freeze(repeats=3)
+        report = self._evaluate(lock)
+        supported = [row for row in report["rows"] if row["split"] == "holdout"]
+        for index, row in enumerate(supported, 1):
+            row["runs"]["baseline"]["samples_ns"] = [1, 1_000, index * 10]
+            row["runs"]["candidate"]["samples_ns"] = [1_000, index * 5, 1]
+        options = {"lock_sha256": digest(lock), "include_p95": True}
+        receipt = export_receipt(lock, report, report_sha256=digest(report), **options)
+        self.assertEqual(receipt["version"], 3)
+        self.assertEqual(receipt["minimum_p95_clusters"], 20)
+        self.assertEqual(receipt["cohorts"]["holdout"]["supported"]["p95_case_latency_ns"],
+                         {"baseline": 190, "candidate": 95})
+        self.assertEqual(receipt["cohorts"]["shift"]["supported"], {"suppressed": True})
+
+        supported[-1]["cluster"] = supported[0]["cluster"]
+        receipt = export_receipt(lock, report, report_sha256=digest(report), **options)
+        cohort = receipt["cohorts"]["holdout"]["supported"]
+        self.assertEqual(cohort["cases"], 20)
+        self.assertEqual(cohort["p95_case_latency_ns"], {"suppressed": True})
 
     def test_public_export_suppresses_large_cohorts_with_few_clusters(self):
         for row in self.suite["cases"]:

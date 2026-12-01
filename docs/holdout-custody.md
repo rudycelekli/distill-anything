@@ -158,6 +158,21 @@ python -m distillanything.custody export "$PRIVATE/lock.json" "$PRIVATE/report.j
   --lock-sha256 "$LOCK_DIGEST" --report-sha256 "$REPORT_DIGEST" -o public-aggregate.json
 ```
 
+Add `--include-p95` when the reviewer approves sharing tail latency. This
+exports a version 3 receipt with `p95_case_latency_ns` for cohorts with at
+least 20 distinct clusters. It uses the same nearest-rank p95 of per-case
+execution medians as qualification, separately for each arm. For cohorts
+with 10 to 19 clusters, the p95 field is suppressed and the usual aggregate
+is available. Cohorts with fewer than 10 clusters are suppressed entirely.
+The default export remains version 2.
+
+The installed-wheel export reproduced the [public webhook diagnostic](qualification.md#latency)
+from its pinned report. Supported p95 was 141,250 ns for the direct
+baseline and 141,875 ns for the compiled workflow across 256 clusters.
+On 26 injected refusal cases, the respective p95 values were 2,375 ns
+and 5,583 ns. The export and private qualification timing fields agreed
+exactly. This replay reused an existing local comparison.
+
 ## Practice with synthetic data
 
 Run `python -m examples.reviewer artifacts/reviewer-rehearsal` from the

@@ -81,11 +81,18 @@ class ReviewerReferenceTest(unittest.TestCase):
             command = cli + ["evaluate", artifact_path, suite_path, lock_path,
                              "--lock-sha256", lock_pin, "--reference", reference_path, "-o", report_path]
             evaluated = subprocess.run(command, capture_output=True, check=True)
-            self.assertIn("report_sha256", json.loads(evaluated.stdout))
+            report_pin = json.loads(evaluated.stdout)["report_sha256"]
             report = load(report_path)
             self.assertEqual(report["variant_hashes"]["baseline"], pin)
             self.assertEqual(report["variant_hashes"]["original"], artifact["manifest"]["baseline_sha256"])
             self.assertTrue(report["rows"][0]["runs"]["baseline"]["accepted"])
+            public = root / "aggregate.json"
+            subprocess.run(cli + ["export", lock_path, report_path, "--lock-sha256", lock_pin,
+                                  "--report-sha256", report_pin, "--include-p95", "-o", str(public)],
+                           capture_output=True, check=True)
+            receipt = load(public)
+            self.assertEqual(receipt["version"], 3)
+            self.assertEqual(receipt["cohorts"]["holdout"]["supported"], {"suppressed": True})
             Path(reference_path).write_bytes(APPROVED + b"\n")
             rejected = subprocess.run(command, capture_output=True)
             self.assertEqual(rejected.returncode, 2)
