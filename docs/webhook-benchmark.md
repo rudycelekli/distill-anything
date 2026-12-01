@@ -129,3 +129,37 @@ python -m experiments.webhook_octokit artifacts/webhook/reproduced-octokit.json
 
 Developers who maintain a JSON or JSONL workflow can help test trial setup
 and adaptation on another platform. [Five-developer trial](https://github.com/rudycelekli/distill-anything/issues/1)
+
+## Strict codec follow-up
+
+A new experiment freezes the optimized codec and checks 256 records from
+the 2025-05-05 14:00 UTC GH Archive hour. It excludes all 640 repository
+clusters selected for earlier development and holdout runs. Selection
+uses drand quicknet round 34432747, scheduled after the public freeze.
+The archived signature also passed a separate BLS check.
+[Freeze commit](https://github.com/rudycelekli/distill-anything/commit/504cd6836d01da2b6f470932b4d469d84c97c3d7)
+· [Raw follow-up report](../results/webhook/codec-holdout.json)
+
+| Implementation | Exact records | p95 of warm per-case medians | Median batch wall time |
+| --- | ---: | ---: | ---: |
+| Fixed path with previous codec | 256 / 256 | 323.792 µs | 68.235 ms |
+| Fixed path with optimized codec | 256 / 256 | 288.833 µs | 53.121 ms |
+| Compiled workflow with optimized codec | 256 / 256 | 294.291 µs | 60.831 ms |
+| Frozen direct baseline | 256 / 256 | 287.709 µs | 58.005 ms |
+
+The codec change reduced p95 by 10.8% and median batch time by 22.2%
+with fixed-path extraction held constant. The compiled workflow remained
+2.3% slower than the frozen direct control on the primary p95 metric.
+Each arm matched every sampled label on nine measured rounds and passed
+the authored contract checks. The study uses one local macOS arm64 host
+and CPython 3.14.4.
+
+From the freeze commit, fetch the third archive in addition to the first
+two, then run the follow-up. The runner checks the exact old and new
+codec sources before measuring.
+
+```sh
+curl -fSL https://data.gharchive.org/2025-05-05-14.json.gz -o artifacts/webhook/2025-05-05-14.json.gz
+python -m experiments.webhook_codec_followup artifacts/webhook \
+  experiments/webhook-study/codec-freeze.json artifacts/webhook/codec-replay.json
+```

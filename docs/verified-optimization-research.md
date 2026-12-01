@@ -25,6 +25,23 @@ publication. [Hosted measurements and raw samples](rust-accelerator-results.md)
 | Equality saturation | Explore equivalent pure subplans once the rewrite rules and preconditions have stable semantics. Include earlier refusal behavior and observable checks in equivalence. | Search returns candidates under a cost model. Semantic validation and performance measurement are separate. [egg, POPL 2021](https://arxiv.org/abs/2004.03082) |
 | Workload-aware strategy search | Race verified implementations across record size, invalid-input rate, CPU, and batch size. Start with a small finite strategy grid and measure startup, p95, memory, and throughput. | Ansor demonstrates the approach in tensor compilation. Distill must validate its own cost estimates on held-out workflows. [Ansor, OSDI 2020](https://www.usenix.org/conference/osdi20/presentation/zheng) |
 
+For the JSON path, EverParse illustrates the value of specifying parser
+semantics independently of a fast implementation. Its proof is for its
+own binary message formats. Distill's specification needs to cover
+duplicate members, escaped key equality, finite numbers, depth limits,
+and the exact refusal outcome. Parser throughput work such as simdjson
+motivates testing faster implementations after their behavior matches
+that contract. [EverParse](https://www.usenix.org/conference/usenixsecurity19/presentation/delignat-lavaud)
+· [simdjson paper](https://arxiv.org/abs/1902.08318)
+
+The strict Python codec now keeps a decoder per thread and checks the
+depth boundary on nonempty containers. The first node below the depth
+limit is always a child of a nonempty container at the limit, so the
+depth walk can omit scalar stack entries while still rejecting every
+out-of-bound scalar or container. The JSON parser still validates all
+members and numbers. The expanded regression suite tests that boundary
+and preserves byte input encoding behavior. [Codec tests](../tests/test_distill.py)
+
 ## First equivalence check
 
 ```sh
