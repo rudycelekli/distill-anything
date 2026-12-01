@@ -67,7 +67,7 @@ def _fixtures(count, mixed):
 
 def _run(command, output, wanted, expected):
     start = perf_counter_ns()
-    process = subprocess.run(command, capture_output=True)
+    process = subprocess.run(command, capture_output=True, timeout=60)
     elapsed = perf_counter_ns() - start
     if process.returncode != wanted or process.stdout or process.stderr:
         raise ValueError(f"unexpected process result: {process.returncode}, "

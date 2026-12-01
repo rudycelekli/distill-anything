@@ -48,12 +48,14 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install 1.99.1 --profile minimal
-      - name: Test and build the locked Rust worker
+      - name: Run the locked Rust tests
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/distill-rust-target
-        run: |
-          cargo test --locked --manifest-path native/line-normalization/Cargo.toml
-          cargo build --locked --release --manifest-path native/line-normalization/Cargo.toml
+        run: cargo test --locked --manifest-path native/line-normalization/Cargo.toml
+      - name: Build the locked release worker
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/distill-rust-target
+        run: cargo build --locked --release --manifest-path native/line-normalization/Cargo.toml
       - name: Build and install the wheel
         shell: python
         run: |
@@ -100,6 +102,33 @@ jobs:
           subprocess.run([sys.executable, "-m", "examples.rust_batch_benchmark",
                           "rust-batch-benchmark.json", "--rust-binary", os.environ["DISTILL_TEST_RUST_BINARY"],
                           "--with-orjson", "--installed"], check=True)
+      - name: Collect the verified preview wheel and worker
+        if: matrix.python == '3.15' && github.event_name == 'push' && github.repository == 'rudycelekli/distill-anything'
+        shell: python
+        run: |
+          from hashlib import sha256
+          import os
+          from pathlib import Path
+          import shutil
+
+          runner = Path(os.environ["RUNNER_TEMP"])
+          output = runner / "distill-preview"
+          output.mkdir()
+          wheel, = (runner / "distill-wheel").glob("*.whl")
+          worker = Path(os.environ["DISTILL_TEST_RUST_BINARY"])
+          assets = [Path(shutil.copy2(path, output)) for path in (wheel, worker)]
+          (output / "SHA256SUMS").write_text(
+              "".join(f"{sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in assets),
+              encoding="ascii",
+          )
+          (output / "SOURCE_COMMIT").write_text(os.environ["GITHUB_SHA"] + "\n", encoding="ascii")
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: matrix.python == '3.15' && github.event_name == 'push' && github.repository == 'rudycelekli/distill-anything'
+        with:
+          name: rust-preview-${{ runner.os }}-${{ runner.arch }}
+          path: ${{ runner.temp }}/distill-preview
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: matrix.python == '3.15'
         with:
