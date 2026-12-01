@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from distillanything.codec import MAX_INPUT, Invalid, digest, load, write_new
+from distillanything.batch import MAX_RECORD_BYTES
 from distillanything.compiler import compile_workflow, prepare_artifact
 from distillanything.evaluate import validate_suite
 from distillanything.ir import parse
@@ -16,6 +17,43 @@ SPEC = Path(__file__).resolve().parents[1] / "examples/workflows/webhook-scaffol
 
 
 class WebhookScaffoldTest(unittest.TestCase):
+    def test_profile_webhook_counts_selector_outcomes_and_invalid_rows(self):
+        spec = {"version": 1, "name": "profile", "examples": [],
+                "fields": {
+                    "flag": {"pointer": "/a~1b/0", "type": "boolean", "steps": [], "default": False},
+                    "label": {"pointer": "/label", "steps": ["strip"]},
+                }}
+        rows = (
+            b'{"a/b":[true],"label":"private value"}\r\n'
+            b'{"a/b":[],"label":"another value"}\n'
+            b'{"a/b":[0]}\n'
+            b'{"a/b":null,"label":null}\n'
+            b'{"x":0,"x":1}\n[]\n\xff\n'
+            + b"x" * (MAX_RECORD_BYTES + 1) + b"\n" + b'{"label":""}'
+        )
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "spec.json"
+            write_new(path, spec)
+            command = [sys.executable, "-m", "distillanything", "profile-webhook", str(path)]
+            run = subprocess.run(command, input=rows, capture_output=True)
+            self.assertEqual(run.returncode, 3)
+            self.assertNotIn(b"private value", run.stdout)
+            self.assertNotIn(b"another value", run.stdout)
+            self.assertEqual(json.loads(run.stdout), {
+                "version": 1, "workflow": "profile", "scope": "unlabeled selector coverage",
+                "rows": 9, "invalid_inputs": 4, "ready": 3, "blocked": 2,
+                "fields": {
+                    "flag": {"matched": 1, "defaulted": 2, "missing": 0, "incompatible": 2},
+                    "label": {"matched": 3, "defaulted": 0, "missing": 1, "incompatible": 1},
+                },
+            })
+            log = Path(temp) / "sample.jsonl"
+            log.write_bytes(b'{"label":"ready"}\n')
+            self.assertEqual(subprocess.run(command + [str(log)], capture_output=True).returncode, 0)
+            empty = subprocess.run(command, input=b"", capture_output=True)
+            self.assertEqual(empty.returncode, 3)
+            self.assertEqual(json.loads(empty.stdout)["rows"], 0)
+
     def test_inspect_webhook_selectors_round_trip_through_scaffold(self):
         payload = {"a/b": {"~key": ["private value", False, 0, 1.25, None]}, "": "another value",
                    "é": True, "empty": {}, "long" * 40: {"skip": 1}}

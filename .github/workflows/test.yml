@@ -137,6 +137,10 @@ jobs:
               subprocess.run([cli, "scaffold-webhook", str(typed_spec), "--output-dir", str(typed), "--summary"],
                              check=True)
               typed_example = b'{"number":42,"pull_request":{"draft":false,"base":{"ref":"main"}}}\n'
+              profile = subprocess.run([cli, "profile-webhook", str(typed_spec)],
+                                       input=typed_example, capture_output=True, check=True)
+              coverage = json.loads(profile.stdout)
+              assert coverage["rows"] == coverage["ready"] == coverage["fields"]["draft"]["matched"] == 1
               replay = subprocess.run([cli, "run-batch", str(typed / "artifact.json"), "--input-format", "raw"],
                                       input=typed_example, capture_output=True, check=True)
               output = json.loads(replay.stdout)["value"]

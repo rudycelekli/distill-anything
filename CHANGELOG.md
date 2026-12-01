@@ -2,6 +2,9 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Profile webhook mappings across unlabeled JSON Lines with aggregate counts
+  for present, defaulted, missing, and incompatible fields.
+
 - List selectable webhook paths and types with `inspect-webhook`.
 
 - Allow exact integer and boolean defaults for missing webhook values.

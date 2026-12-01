@@ -41,6 +41,8 @@ information, so keep this output local too.
    expected value to `null` for a refusal, such as a required field with
    the wrong type. Keep the spec and generated workflow in a private
    working directory if they contain sensitive data.
+   If you have a JSONL log, run `distill-workflows profile-webhook my-spec.json sample.jsonl`
+   to find missing fields and incompatible types before labeling examples.
 2. Run the scaffold with a new output directory. If a check fails, repeat
    without `--summary` to identify the failing case locally.
 

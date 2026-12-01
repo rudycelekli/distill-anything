@@ -104,6 +104,18 @@ if more are available. Use multiple representative samples to check
 which paths can be absent. The command includes object keys, so treat
 the output as private if your inputs are private.
 
+Run `distill-workflows profile-webhook my-spec.json sample.jsonl` to count
+how your mapping behaves across a raw JSON Lines sample. Use `"examples": []`
+if you are still choosing development cases. Each valid JSON object counts
+toward either `ready` (all selectors resolve or default) or `blocked`.
+Each selector counts present matches, defaults, missing paths with no
+default, and incompatible values or traversal. Invalid, non-object, and
+oversized input rows count separately. The report includes workflow and
+output field names and omits payload values. A mixed or empty profile exits
+with code 3 and still writes the report. Use these counts to choose cases
+to label. The profiler measures selector coverage before normalization and
+does not check expected outputs.
+
 The spec has `version: 1`, a workflow `name` in lowercase snake case,
 `fields`, and `examples`. Each field names an output key and declares a
 non-root JSON `pointer` and an ordered `steps` array. Supported steps are

@@ -27,6 +27,7 @@ def _parser():
         ("check-recipe", ("document",), "check a standalone workflow recipe before contributing it"),
         ("init-webhook", (), "export an editable webhook specification"),
         ("inspect-webhook", ("input",), "list usable selectors in a sample JSON object"),
+        ("profile-webhook", ("spec",), "count selector outcomes over unlabeled JSON Lines"),
         ("scaffold-webhook", ("spec",), "build and check a workflow from labeled webhook examples"),
         ("schema", (), "print the v1 workflow JSON Schema"),
         ("inspect", ("workflow",), "check workflow types and preview compiler passes"),
@@ -68,6 +69,8 @@ def _parser():
                                  help="decode a JSON string or pass each UTF-8 line as text")
             command.add_argument("--trace", help="verify the original trace commitment before reading inputs")
             command.add_argument("--rust-binary", help="opt in to a trusted local Rust worker executable")
+        if name == "profile-webhook":
+            command.add_argument("input", nargs="?", default="-", help="raw UTF-8 JSON Lines from a file or stdin")
         if name in ("compare-batch", "verify-batch-receipt"):
             command.add_argument("input", help="path to a UTF-8 JSON Lines file")
             command.add_argument("--rust-binary", required=True, help="path to a trusted local Rust worker")
@@ -135,6 +138,13 @@ def _dispatch(args):
         except UnicodeError as exc:
             raise Invalid("input must be UTF-8 text within the byte budget") from exc
         return inspect_webhook(text), 0
+    if args.command == "profile-webhook":
+        from .webhook import profile_webhook
+
+        spec = load(args.spec)
+        source = nullcontext(sys.stdin.buffer) if args.input == "-" else Path(args.input).open("rb")
+        with source as stream:
+            return profile_webhook(spec, stream)
     if args.command in ("catalog", "try"):
         from .catalog import catalog, try_recipe
 
@@ -282,7 +292,7 @@ def main(argv=None):
         else:
             sys.stdout.buffer.write(encode(result) + b"\n")
     except KeyboardInterrupt:
-        if args.command not in ("run-batch", "compare-batch", "verify-batch-receipt"):
+        if args.command not in ("run-batch", "profile-webhook", "compare-batch", "verify-batch-receipt"):
             raise
         return 130
     except (Invalid, OSError) as exc:

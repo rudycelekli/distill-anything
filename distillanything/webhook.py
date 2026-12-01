@@ -2,12 +2,13 @@
 import json
 from importlib.resources import files
 
+from .batch import _evaluate_raw, _input_lines
 from .catalog import export_workflow
-from .codec import MAX_DOCUMENT, Invalid, decode, encode, fields
+from .codec import MAX_DOCUMENT, Invalid, encode, fields
 from .compiler import compile_workflow, prepare_artifact
 from .evaluate import validate_suite
 from .ir import MAX_ARGUMENT_LENGTH, MAX_NODES, MAX_STEPS, STEPS, Node, Workflow, parse, pointer_tokens
-from .runtime import check_input, execute
+from .runtime import Outcome, _json_object, _json_pointer_value, check_input, execute
 
 
 _FIELD_TYPES = {"text": ("json_text_at", str), "integer": ("json_integer_at", int),
@@ -40,9 +41,7 @@ def _walk_fields(value, pointer):
 def inspect_webhook(text):
     """List supported scalar selectors seen in one sample, without their values."""
     check_input(text)
-    payload = decode(text)
-    if type(payload) is not dict:
-        raise Invalid("JSON object required")
+    payload = _json_object(text)
     found = []
     for field in _walk_fields(payload, ""):
         if len(found) == MAX_INSPECTED_FIELDS:
@@ -99,6 +98,50 @@ def _workflow(name, mapping):
     return parse(Workflow(name, tuple(nodes), "result", "none").document())
 
 
+def profile_webhook(spec, source):
+    """Count selector outcomes over raw input lines without recording values."""
+    workflow = _parse_spec(spec)
+    counts = {key: dict.fromkeys(("matched", "defaulted", "missing", "incompatible"), 0)
+              for key in sorted(spec["fields"])}
+    selectors = []
+    for key in counts:
+        selector = spec["fields"][key]
+        expected_type = _FIELD_TYPES[selector.get("type", "text")][1]
+        selectors.append((counts[key], pointer_tokens(selector["pointer"]), expected_type, "default" in selector))
+    missing = object()
+    report = {"version": 1, "workflow": workflow.name, "scope": "unlabeled selector coverage",
+              "rows": 0, "invalid_inputs": 0, "ready": 0, "blocked": 0, "fields": counts}
+
+    def check_row(text):
+        try:
+            payload = _json_object(text)
+        except Invalid:
+            return Outcome("inconclusive")
+        ready = True
+        for field, tokens, expected_type, has_default in selectors:
+            try:
+                value = _json_pointer_value(payload, tokens, missing, expected_type=expected_type)
+            except Invalid:
+                field["incompatible"] += 1
+                ready = False
+            else:
+                if value is not missing:
+                    field["matched"] += 1
+                elif has_default:
+                    field["defaulted"] += 1
+                else:
+                    field["missing"] += 1
+                    ready = False
+        report["ready" if ready else "blocked"] += 1
+        return Outcome("ok")
+
+    for raw in _input_lines(source):
+        report["rows"] += 1
+        if _evaluate_raw(raw, check_row).status != "ok":
+            report["invalid_inputs"] += 1
+    return report, 0 if report["rows"] and report["ready"] == report["rows"] else 3
+
+
 def _development_suite(workflow, mapping, examples):
     if type(examples) is not list or not 1 <= len(examples) <= MAX_WEBHOOK_EXAMPLES:
         raise Invalid("examples must be a list of 1 to 2000 labeled cases")
@@ -124,12 +167,16 @@ def _development_suite(workflow, mapping, examples):
     return suite
 
 
-def scaffold_webhook(spec, output_dir=None, *, include_artifact=False):
-    """Compile a field mapping and check original and compiled output against each label."""
+def _parse_spec(spec):
     fields(spec, "version name fields examples")
     if type(spec["version"]) is not int or spec["version"] != 1:
         raise Invalid("unsupported webhook scaffold version")
-    workflow = _workflow(spec["name"], spec["fields"])
+    return _workflow(spec["name"], spec["fields"])
+
+
+def scaffold_webhook(spec, output_dir=None, *, include_artifact=False):
+    """Compile a field mapping and check original and compiled output against each label."""
+    workflow = _parse_spec(spec)
     suite = _development_suite(workflow, spec["fields"], spec["examples"])
     artifact = compile_workflow(workflow)
     compiled = prepare_artifact(artifact, expected_sha256=artifact["sha256"])
