@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Verify that the release checksum manifest covers both upload files, and
+  exercise the installed webhook workflow before publishing to PyPI.
+
 - Generate a pinned cost observations worksheet with `cost-template`,
   leaving unmeasured amounts explicitly unknown.
 

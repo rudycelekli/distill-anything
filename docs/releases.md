@@ -14,6 +14,11 @@ the install command's companion CLI.
 
 ## Verify the published wheel
 
+The published `0.5.0a5` wheel was installed from PyPI in a clean
+Python 3.14 environment using the GitHub wheel hash below. Its offline
+demo generated the standalone HTML report. Both GitHub distributions
+also passed exact checksum verification.
+
 Run the install matrix with the released tag and the wheel's SHA-256 from
 the release checksum file. Each runner installs that exact wheel with pip's
 hash enforcement. The smoke check exercises the demo, batch input through
@@ -45,6 +50,13 @@ smoke-tests the installed demo outside the checkout. A separate job obtains
 the short-lived PyPI publishing token. It uploads the same wheel and source
 distribution verified in the first job. The workflow uses no repository API
 token for PyPI.
+
+For future tags, the release verifier requires exactly one checksum entry
+for the wheel and one for the source archive. It rejects missing, extra,
+and duplicate entries before upload. The installed wheel also has to
+scaffold a workflow, verify its artifact, and extract the expected record
+from a raw webhook event. To check files locally, run
+`python scripts/verify_release_assets.py DIRECTORY WHEEL_FILENAME SDIST_FILENAME`.
 
 ```sh
 gh workflow run publish-pypi.yml --ref v0.5.0a5
