@@ -1,9 +1,9 @@
 # Distill Anything
 
-Compile a bounded workflow, run it against the original on the same inputs, and
-measure cost per accepted outcome. Distill Anything is a local Python research
-prototype for deterministic workflow optimization, with zero runtime dependencies
-for its CLI and SDK.
+Compile repeatable data workflows into replayable artifacts and measure
+whether they are worth using. Distill Anything compares the compiled artifact,
+the original workflow, and hand-written Python on the same inputs. The core
+CLI and SDK run offline with zero runtime dependencies.
 
 ## Install the alpha
 
@@ -23,6 +23,23 @@ while pipes receive JSON. Use `--format text` or `--format json` to choose.
 Omit `--output-dir` to run without saving evidence files. The
 [GitHub prerelease](https://github.com/rudycelekli/distill-anything/releases/tag/v0.5.0a5)
 also provides the source distribution and SHA-256 checksums.
+
+## Try a workflow of your own
+
+Start by [extracting a field from a JSON webhook](docs/workflow-authoring.md#extract-text-from-a-webhook).
+The walkthrough covers authoring, compilation, trace verification, and running
+the same artifact against a stream of inputs.
+
+## Benchmark results
+
+The original, compiled, and direct Python implementations matched all 2,380
+expected outcomes in the public SPDX, Unicode, and CPython documentation
+suites. The compiled workflow's median latency was 18–30× lower than the
+original workflow's. In the separate cross-platform runtime benchmark,
+direct Python had lower prepared latency in all six comparisons. Both
+reports include replay instructions and measurement limits.
+[Public workload results](docs/public-workload-results.md) ·
+[Cross-platform runtime results](docs/runtime-results.md)
 
 ## Try it from a checkout
 
@@ -102,8 +119,6 @@ python -m examples.benchmark artifacts/reproduction
 - [Architecture and contracts](docs/architecture.md)
 - [Externally sampled NFC holdout and direct baseline comparison](docs/unicode-nfc-holdout.md)
 - [Public workload benchmark](docs/public-benchmark.md)
-- [Measured results on SPDX, Unicode, and Python documentation](docs/public-workload-results.md)
-- [Cross-platform runtime and JSONL throughput results](docs/runtime-results.md)
 - [Independent reviewer and holdout custody](docs/holdout-custody.md)
 - [Measuring fully loaded costs](docs/cost-measurement.md)
 - [Qualification and economics](docs/qualification.md)
