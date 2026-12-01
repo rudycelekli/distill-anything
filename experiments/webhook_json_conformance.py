@@ -22,7 +22,7 @@ PREFIX = b'{"payload":{"pull_request":{"base":{"ref":" MAIN "}}},"extra":'
 def run(directory):
     from distill_webhook_native import extract
 
-    files = sorted(directory.glob("*.json"))
+    files = sorted(directory.glob("*.json"), key=lambda path: path.name)
     if digest([[path.name, _file_sha256(path)] for path in files]) != FIXTURES_SHA256:
         raise ValueError("fixture filenames or contents differ from the pinned corpus")
     workflow = parse(WORKFLOW)
