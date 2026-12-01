@@ -163,3 +163,7 @@ curl -fSL https://data.gharchive.org/2025-05-05-14.json.gz -o artifacts/webhook/
 python -m experiments.webhook_codec_followup artifacts/webhook \
   experiments/webhook-study/codec-freeze.json artifacts/webhook/codec-replay.json
 ```
+
+The [native webhook experiment](webhook-native.md) reports a subsequent
+research result on a fresh repository-disjoint sample, including the
+latency of Python fallback.

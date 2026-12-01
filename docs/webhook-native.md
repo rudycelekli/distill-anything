@@ -1,0 +1,70 @@
+# Native nested JSON webhook experiment
+
+The warm Rust worker with Python fallback matched all 256 holdout records
+on all seven measured rounds. It processed the batch **2.34× as fast** as
+the fastest direct Python batch control. Its primary single-record p95
+was **2.12× as fast** as the fastest direct Python p95.
+[Raw timings and commitments](../results/webhook/native-holdout.json)
+
+| Implementation | Median batch time | p95 of per-case row medians | Mixed batch median |
+| --- | ---: | ---: | ---: |
+| Rust worker with Python fallback | 12.613 ms | 81.292 µs | 11.671 ms |
+| Frozen direct Python control | 29.489 ms | 172.666 µs | 26.341 ms |
+| Direct Python with the shared strict codec | 29.538 ms | 172.416 µs | 26.441 ms |
+| Compiled Python workflow | 29.871 ms | 175.041 µs | 26.761 ms |
+
+The worker deferred one authentic record and 27 mixed records per round.
+The mixed run preserved all 13 duplicate-key refusals and all 243 supported
+results. The worker version check and startup took 40.790 ms before the
+warm comparison, so one-shot invocations can give a different result.
+Timing used one macOS arm64 host with CPython 3.14.4. This run measures
+wall time and output parity. Costs and deployment behavior remain outside
+its scope.
+
+This Rust prototype extracts and normalizes
+`/payload/pull_request/base/ref` from a GitHub public pull-request event.
+It validates the entire input before returning a value, including decoded
+duplicate keys outside the selected path, UTF-8, JSON grammar, and depth
+and byte limits. It accelerates ASCII branch names and delegates ambiguous
+cases, including Unicode case conversion, to the existing Python workflow.
+The production CLI continues to use its existing backends.
+
+## Measurement
+
+The candidate and runner were frozen before acquiring the new GH Archive
+hour. The holdout uses 256 repositories and excludes all 896 repository
+clusters selected in the prior three splits. A drand quicknet round after
+the freeze selects the records. A separate BLS verification confirms
+the published round. The public source records are GitHub Events API
+objects. [Source and earlier holdouts](webhook-benchmark.md)
+· [Freeze commit](https://github.com/rudycelekli/distill-anything/commit/d07823cc579bda84393f4fefd5348e0d03137f65)
+
+The native batch measurement includes UTF-8 encoding, framed request and
+response pipes, decoding the result, and any Python fallback. The worker
+starts before timing and remains open. The isolated row p95 sends one
+record per request and reports the nearest-rank 95th percentile of per-case
+medians. The batch comparison uses seven timed rounds after warmup,
+rotating arm order and checking all outputs against independently labeled
+cases. No file or HTTP delivery time is included.
+
+The mixed diagnostic replaces 26 held-out records with 13 duplicate-key
+refusals and 13 supported Unicode branch values. These authored records
+deliberately require Python fallback. The diagnostic measures the cost of
+that mix separately from the authentic event sample.
+
+## Reproduce
+
+Use the freeze commit, the three [earlier archives](webhook-benchmark.md),
+and the new source hour. Use the locked Rust build and Python 3.14 or newer
+for a local replay. On Windows, add `.exe` to the worker filename.
+
+```sh
+curl -fSL https://data.gharchive.org/2025-06-02-14.json.gz -o artifacts/webhook/2025-06-02-14.json.gz
+cargo build --locked --release --manifest-path experiments/native-webhook/Cargo.toml
+python -m experiments.webhook_native artifacts/webhook \
+  experiments/webhook-study/native-freeze.json \
+  experiments/native-webhook/target/release/distill-webhook-worker \
+  artifacts/webhook/native-replay.json
+```
+
+[Cross-platform parity checks](https://github.com/rudycelekli/distill-anything/actions/runs/46590316756)
