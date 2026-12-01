@@ -2,6 +2,9 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Report supported and refusal latency separately and require supported
+  cases to meet the qualification latency gates.
+
 - Reject duplicate protected inputs assigned to separate splits or clusters.
 
 - Verify an exported webhook workflow and print a shareable developer trial report.

@@ -83,8 +83,8 @@ distill qualify report.json policy.json --policy-sha256 "$POLICY_SHA" \
 | Absolute quality on held-out and supported-shift cases | 90% | 95% |
 | Paired cluster lower bound on each supported cohort | ≥ −5 pp | ≥ −2 pp |
 | Fully loaded holdout cost reduction | ≥ 2× | ≥ 5× with bootstrap lower bound ≥ 2× |
-| Median holdout speedup | ≥ 1.5× | ≥ 2× |
-| Holdout p95 speed | Reported | No regression |
+| Median speedup for all holdout inputs and the supported cohort | ≥ 1.5× in each | ≥ 2× in each |
+| p95 for all holdout inputs and the supported cohort | Reported | No regression in either |
 | Known unsupported inputs handled | ≥ 95% | ≥ 95% |
 | Critical case failures | 0 | 0 |
 
@@ -92,9 +92,24 @@ The paired cost interval resamples entire clusters with a fixed seed and takes
 the lower 5th percentile across 1,000 resamples. Treat a resample with zero
 accepted outcomes or zero candidate cost as a zero contribution to the lower
 bound. Study planning and interpretation require an independent sampling
-design. Timing reflects the runner recorded in the provided report. Keep cold
-start, end-to-end service latency, queueing, and combinations of fallback and
-load in the review packet when appropriate.
+design.
+
+Timing reflects the runner recorded in the provided report. For each arm,
+qualification takes the median of the repeats for each case, then reports
+the median and nearest-rank p95 of those case medians in nanoseconds.
+`timing` summarizes the mixed holdout. Its `supported` and `unsupported`
+entries show the same statistics for cases grouped by their expected
+behavior. Cases with mismatched outcomes still contribute to timing.
+Both the mixed holdout and supported cohort must pass the timing gates.
+Keep cold start, end-to-end service latency, queueing, and combinations of
+fallback and load in the review packet when appropriate.
+
+For example, a local loop over 256 GH Archive pull request events and 26
+injected duplicate-key refusals measured supported p95 of 141.3 µs for the
+direct fused Python control and 141.9 µs for the compiled Python workflow.
+Refusal p95 was 2.4 µs and 5.6 µs respectively. Every expected outcome
+matched over five repeats. This diagnostic uses the published
+[webhook workflow and direct controls](webhook-benchmark.md).
 
 An `ACCEPT` per workload does not confer deployment authority or establish the
 brief's cross-workload v1, commercial, drift, or adoption gates.

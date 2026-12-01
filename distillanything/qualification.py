@@ -119,6 +119,19 @@ def _quality(rows):
             "delta_lcb95": -_upper_harm(harm, len(groups))}
 
 
+def _latency(rows):
+    if not rows:
+        return None
+    arms = {}
+    for name in VARIANTS:
+        samples = [median(row["runs"][name]["samples_ns"]) for row in rows]
+        arms[name] = {"median_ns": median(samples), "p95_ns": _p95(samples)}
+    baseline, candidate = (arms[name] for name in VARIANTS)
+    return {**arms, "cases": len(rows),
+            "median_speedup": baseline["median_ns"] / candidate["median_ns"],
+            "p95_speedup": baseline["p95_ns"] / candidate["p95_ns"]}
+
+
 def _cost(ledger, rows, report_sha256):
     fields(ledger, "version report_sha256 basis cases")
     if (type(ledger["version"]) is not int or ledger["version"] != 1
@@ -222,16 +235,17 @@ def qualify(report, policy, *, policy_sha256, ledger=None, review=None, review_s
     elif sum(_possible(row, "candidate") for row in unsupported) / len(unsupported) < 0.95:
         failed.append("unsupported case handling")
 
-    timing = None
-    if "holdout" in quality:
-        baseline, candidate = ([median(row["runs"][name]["samples_ns"]) for row in splits["holdout"]]
-                               for name in VARIANTS)
-        timing = {"median_speedup": median(baseline) / median(candidate),
-                  "p95_speedup": _p95(baseline) / _p95(candidate)}
-        if timing["median_speedup"] < limits["median"]:
-            failed.append("holdout median latency")
-        if policy["profile"] == "v1" and timing["p95_speedup"] < 1:
-            failed.append("holdout p95 latency")
+    holdout = splits["holdout"]
+    timing = _latency(holdout)
+    if timing is not None:
+        timing["supported"] = _latency([row for row in holdout if row["supported"]])
+        timing["unsupported"] = _latency([row for row in holdout if not row["supported"]])
+        if timing["supported"] is not None:
+            for label, cohort in (("holdout", timing), ("supported holdout", timing["supported"])):
+                if cohort["median_speedup"] < limits["median"]:
+                    failed.append(f"{label} median latency")
+                if policy["profile"] == "v1" and cohort["p95_speedup"] < 1:
+                    failed.append(f"{label} p95 latency")
 
     economics = None
     if ledger is None:

@@ -71,6 +71,37 @@ class QualificationTest(unittest.TestCase):
         self.assertEqual(result["decision"], "INCONCLUSIVE")
         self.assertIn("measured fully loaded cost ratio", result["outstanding"])
 
+    def test_fast_refusals_cannot_hide_supported_holdout_p95_regression(self):
+        slow = self.report["rows"][:8]
+        for row in slow:
+            row["runs"]["candidate"]["samples_ns"] = [720]
+        for index in range(20):
+            ignored = case(f"fast-refusal-{index}", "holdout", supported=False)
+            self.report["rows"].append(ignored)
+            self.ledger["cases"][ignored["id"]] = self.ledger["cases"]["costly_refusal"]
+        report_hash = self.ledger["report_sha256"] = digest(self.report)
+        self.review.update(report_sha256=report_hash, ledger_sha256=digest(self.ledger))
+        result = qualify(self.report, self.policy, policy_sha256=digest(self.policy),
+                         ledger=self.ledger, review=self.review, review_sha256=digest(self.review))
+        self.assertEqual(result["decision"], "REJECT")
+        self.assertEqual(result["failed"], ["supported holdout p95 latency"])
+        timing = result["timing"]
+        self.assertEqual(timing["cases"], 170)
+        self.assertEqual(timing["p95_speedup"], 6)
+        self.assertEqual(timing["supported"]["baseline"]["p95_ns"], 600)
+        self.assertEqual(timing["supported"]["candidate"]["p95_ns"], 720)
+        self.assertEqual(timing["unsupported"]["p95_speedup"], 6)
+
+    def test_slow_refusals_still_count_in_mixed_holdout_latency(self):
+        for index in range(20):
+            row = case(f"slow-refusal-{index}", "holdout", supported=False)
+            row["runs"]["candidate"]["samples_ns"] = [900]
+            self.report["rows"].append(row)
+        result = qualify(self.report, self.policy, policy_sha256=digest(self.policy))
+        self.assertEqual(result["failed"], ["holdout p95 latency"])
+        self.assertEqual(result["timing"]["supported"]["p95_speedup"], 6)
+        self.assertEqual(result["timing"]["unsupported"]["candidate"]["p95_ns"], 900)
+
     def test_review_pin_and_coverage_are_mandatory(self):
         with self.assertRaises(Invalid):
             qualify(self.report, self.policy, policy_sha256="0" * 64)
