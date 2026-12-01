@@ -10,8 +10,15 @@ import platform
 import subprocess
 import sys
 import tarfile
+from shutil import copyfile
 from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 import zlib
+
+if __package__:
+    from .verify_release_assets import verify_assets
+else:
+    from verify_release_assets import verify_assets
 
 
 REQUIRED_SOURCE_FILES = {
@@ -47,7 +54,66 @@ def _check_source(archive):
             raise ValueError(f"source distribution contains a local-only file: {name}")
 
 
-def reproduce(repo, revision):
+def _archive_path(name):
+    path = PurePosixPath(name)
+    if not path.parts or path.is_absolute() or "\\" in name or ":" in name or ".." in path.parts or str(path) != name:
+        raise ValueError(f"invalid distribution member path: {name!r}")
+    return path
+
+
+def _archive_contents(path):
+    """Commit to file paths, executable bits, and contents, independent of compression."""
+    entries = {}
+    seen = set()
+    total = 0
+
+    def add(name, directory, size, mode, open_member):
+        nonlocal total
+        name = str(_archive_path(name.removesuffix("/") if directory else name))
+        if name in seen:
+            raise ValueError(f"duplicate distribution member: {name}")
+        seen.add(name)
+        total += size
+        if len(seen) > 20_000 or total > 128 * 1024 * 1024:
+            raise ValueError("distribution exceeds inspection limits")
+        if directory:
+            entries[name] = None
+        else:
+            with open_member() as stream:
+                entries[name] = (mode & 0o111, file_digest(stream, "sha256").hexdigest())
+
+    if path.suffix == ".whl":
+        with ZipFile(path) as archive:
+            for info in archive.infolist():
+                mode = info.external_attr >> 16
+                if (mode & 0o170000) not in (0, 0o040000 if info.is_dir() else 0o100000):
+                    raise ValueError("wheel contains a non-regular entry")
+                add(info.filename, info.is_dir(), info.file_size, mode, lambda: archive.open(info))
+    else:
+        with tarfile.open(path, "r|gz") as archive:
+            for info in archive:
+                if not (info.isdir() or info.isfile()):
+                    raise ValueError("source distribution contains a non-regular entry")
+                add(info.name, info.isdir(), info.size, info.mode, lambda: archive.extractfile(info))
+    return entries
+
+
+def _match_assets(directory, wheel, source):
+    verify_assets(directory, {wheel.name, source.name})
+    for built in (wheel, source):
+        if _archive_contents(built) != _archive_contents(directory / built.name):
+            raise ValueError(f"contents of {built.name} do not match the Git build")
+
+
+def _export(directory, wheel, source):
+    directory.mkdir()
+    for built in (wheel, source):
+        copyfile(built, directory / built.name)
+    manifest = "".join(f"{_sha256(built)}  {built.name}\n" for built in (wheel, source))
+    (directory / "SHA256SUMS").write_text(manifest, encoding="ascii", newline="\n")
+
+
+def reproduce(repo, revision, *, assets=None, export=None):
     commit = subprocess.check_output(
         ["git", "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}"], cwd=repo, text=True
     ).strip()
@@ -72,15 +138,23 @@ def reproduce(repo, revision):
         wheel_sha256 = _sha256(wheel)
         if rebuilt_wheel.name != wheel.name or _sha256(rebuilt_wheel) != wheel_sha256:
             raise ValueError("building the source distribution did not reproduce the checkout wheel")
+        if assets is not None:
+            _match_assets(assets, wheel, source)
+        if export is not None:
+            _export(export, wheel, source)
         return {"commit": commit, "source_date_epoch": int(epoch), "python": platform.python_version(),
                 "platform": platform.system(), "zlib": zlib.ZLIB_RUNTIME_VERSION,
                 "build": version("build"), "setuptools": version("setuptools"),
                 "source": {"name": source.name, "sha256": _sha256(source)},
-                "wheel": {"name": wheel.name, "sha256": wheel_sha256}, "status": "match"}
+                "wheel": {"name": wheel.name, "sha256": wheel_sha256}, "status": "match",
+                **({"release_asset_contents": "match"} if assets is not None else {})}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("revision", nargs="?", default="HEAD", help="Git revision to build")
+    parser.add_argument("--assets", type=Path, help="verify existing release assets against the Git build")
+    parser.add_argument("--export", type=Path, help="export checked distributions and checksums to a new directory")
     args = parser.parse_args()
-    print(json.dumps(reproduce(Path(__file__).resolve().parents[1], args.revision), sort_keys=True))
+    print(json.dumps(reproduce(Path(__file__).resolve().parents[1], args.revision,
+                               assets=args.assets, export=args.export), sort_keys=True))

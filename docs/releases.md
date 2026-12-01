@@ -13,8 +13,9 @@ keeps the project title Distill Anything and provides `distill-workflows` as
 the install command's companion CLI.
 
 The current checkout prepares `0.5.0a6`. It includes offline recipes,
-an installed webhook template, typed scaffolding with optional text defaults, raw JSONL input, saved
-suite checks, and cost observation templates. The installation commands
+an installed webhook template, selector discovery and profiling, typed
+scaffolding with defaults, raw JSONL input, saved suite checks, and cost
+observation templates. The installation commands
 for the published `0.5.0a5` are below. [Changelog](../CHANGELOG.md)
 
 ## Verify the published wheel
@@ -53,6 +54,13 @@ python -m pip install build==1.6.1 setuptools==82.0.1
 python scripts/reproduce_release.py HEAD
 ```
 
+Use `python scripts/reproduce_release.py REVISION --export NEW_DIRECTORY`
+to retain the checked wheel, source distribution, and their checksum
+manifest. Use `--assets DIRECTORY` to compare existing release assets with
+the clean Git build. This checks member names, file contents, and executable
+bits independently of ZIP and gzip compression. It also verifies the
+exact uploaded bytes against `SHA256SUMS`.
+
 The JSON output records the revision, release filenames, tool versions,
 and hashes. This comparison applies to both build paths on the same host
 with the same Python and compression library.
@@ -71,8 +79,9 @@ Register a pending GitHub Trusted Publisher in
 | Environment | `pypi` |
 
 Dispatch the publishing workflow against the released tag. The verification
-job checks the tag, downloads and verifies the GitHub asset checksums, and
-smoke-tests the installed demo outside the checkout. A separate job obtains
+job checks the tag, compares the downloaded GitHub assets with a build
+from that commit, and smoke-tests the installed CLI outside the checkout.
+A separate job obtains
 the short-lived PyPI publishing token. It uploads the same wheel and source
 distribution verified in the first job. The workflow uses no repository API
 token for PyPI.

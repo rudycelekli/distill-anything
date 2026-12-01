@@ -17,7 +17,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: '3.11'
+          python-version: '3.14'
       - name: Verify tag, release assets, and installed CLI
         env:
           GH_TOKEN: ${{ github.token }}
@@ -32,12 +32,16 @@ jobs:
           gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft' | grep -qx false
           mkdir release-assets
           gh release download "$RELEASE_TAG" -D release-assets -p "$wheel" -p "$source" -p SHA256SUMS
-          python scripts/verify_release_assets.py release-assets "$wheel" "$source"
+          python -m pip install build==1.6.1 setuptools==82.0.1
+          python scripts/reproduce_release.py "$GITHUB_SHA" --assets release-assets
           python -m pip install --no-deps "release-assets/$wheel"
           cd "$RUNNER_TEMP"
           distill-workflows demo --repeats 1
           distill-workflows init-webhook -o release-webhook-template.json
           distill-workflows scaffold-webhook release-webhook-template.json --summary
+          printf '%s\n' '{"number":42,"pull_request":{"draft":false,"base":{"ref":"main"}}}' > typed-sample.jsonl
+          distill-workflows inspect-webhook typed-sample.jsonl
+          distill-workflows profile-webhook release-webhook-template.json typed-sample.jsonl
           distill-workflows scaffold-webhook "$GITHUB_WORKSPACE/examples/workflows/webhook-scaffold.json" \
             --output-dir release-webhook-check
           distill-workflows verify release-webhook-check/artifact.json
