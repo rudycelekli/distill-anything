@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0a6 (unreleased)
 
 - Recheck edited, recompiled workflows against saved exact labels with
   `check-suite`, using exit codes suitable for CI.
@@ -9,7 +9,9 @@
   counts without workflow, field, or case identifiers.
 
 - Verify that the release checksum manifest covers both upload files, and
-  exercise the installed webhook workflow before publishing to PyPI.
+  exercise the installed webhook workflow and saved suite before publishing
+  to PyPI. Verify that the source archive reproduces the wheel on Linux,
+  macOS, and Windows.
 
 - Generate a pinned cost observations worksheet with `cost-template`,
   leaving unmeasured amounts explicitly unknown.

@@ -39,6 +39,7 @@ jobs:
           distill-workflows scaffold-webhook "$GITHUB_WORKSPACE/examples/workflows/webhook-scaffold.json" \
             --output-dir release-webhook-check
           distill-workflows verify release-webhook-check/artifact.json
+          distill-workflows check-suite release-webhook-check/artifact.json release-webhook-check/suite.json
           printf '%s\n' '{"repository":{"full_name":"acme/widgets"},"issue":{"labels":[]}}' |
             distill-workflows run-batch release-webhook-check/artifact.json --input-format raw > release-webhook.jsonl
           python -c 'import json; from pathlib import Path; assert json.loads(Path("release-webhook.jsonl").read_bytes())["value"] == {"repository": "acme/widgets", "label": "unlabeled"}'

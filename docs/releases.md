@@ -12,6 +12,11 @@ The distribution name is `distill-anything-workflows`. The shortened
 keeps the project title Distill Anything and provides `distill-workflows` as
 the install command's companion CLI.
 
+The current checkout prepares `0.5.0a6`. It includes offline recipes,
+webhook scaffolding with optional text defaults, raw JSONL input, saved
+suite checks, and cost observation templates. The installation commands
+for the published `0.5.0a5` are below. [Changelog](../CHANGELOG.md)
+
 ## Verify the published wheel
 
 The published `0.5.0a5` wheel was installed from PyPI in a clean
@@ -75,12 +80,12 @@ token for PyPI.
 For future tags, the release verifier requires exactly one checksum entry
 for the wheel and one for the source archive. It rejects missing, extra,
 and duplicate entries before upload. The installed wheel also has to
-scaffold a workflow, verify its artifact, and extract the expected record
-from a raw webhook event. To check files locally, run
+scaffold a workflow, verify its artifact, check its saved suite, and extract
+the expected record from a raw webhook event. To check files locally, run
 `python scripts/verify_release_assets.py DIRECTORY WHEEL_FILENAME SDIST_FILENAME`.
 
 ```sh
-gh workflow run publish-pypi.yml --ref v0.5.0a5
+gh workflow run publish-pypi.yml --ref "$RELEASE_TAG"
 ```
 
 Confirm the published files match the GitHub checksums. Then install from
