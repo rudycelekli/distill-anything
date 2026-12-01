@@ -299,3 +299,36 @@ This replay covers a single process and excludes HTTP transport.
 python -m experiments.webhook_extension_threads artifacts/webhook \
   artifacts/webhook/extension-thread-replay.json
 ```
+
+### Loopback HTTP replay
+
+On macOS arm64 with CPython 3.14.4, the extension reduced HTTP per-call
+p95 by about 30–38% against the fastest direct control in each cell.
+Every checked response matched. With four clients, the 256 authentic
+requests completed in a median of 59.8 ms with Rust and 85.7 ms with
+direct Python.
+[Raw HTTP timing and parity results](../results/webhook/extension-http.json)
+
+| Workload | HTTP clients | Best direct p95 | Rust extension p95 |
+| --- | ---: | ---: | ---: |
+| Authentic events | 1 | 0.368 ms | 0.240 ms |
+| Authentic events | 4 | 1.634 ms | 1.151 ms |
+| Mixed fallback and refusals | 1 | 0.371 ms | 0.232 ms |
+| Mixed fallback and refusals | 4 | 1.507 ms | 1.042 ms |
+
+The HTTP replay uses persistent HTTP/1.1 connections to a local benchmark
+server on `127.0.0.1`. It uses the existing public selection and the
+same mixed fallback and refusal cases as the CPU replay. Each arm serves
+the same response format and uses HTTP 200 for accepted outputs and 422
+for expected refusals. The client checks the whole outcome and its status.
+
+Per-call p95 includes request encoding, loopback transport, request handling,
+response serialization, and client decoding. It is the nearest-rank
+percentile of per-case medians over nine measured rounds after warmup.
+The HTTP client and server run in one Python process. This is a local
+transport comparison without TLS, a reverse proxy, or external services.
+
+```sh
+python -m experiments.webhook_extension_http artifacts/webhook \
+  artifacts/webhook/extension-http-replay.json
+```
