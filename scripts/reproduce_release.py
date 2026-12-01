@@ -1,5 +1,6 @@
-"""Check that a Git revision and its source distribution build the same wheel."""
+"""Reproduce the wheel and source distribution from a clean Git revision."""
 import argparse
+from gzip import GzipFile
 from hashlib import file_digest
 from importlib.metadata import version
 from io import BytesIO
@@ -98,10 +99,36 @@ def _archive_contents(path):
     return entries
 
 
-def _match_assets(directory, wheel, source):
+def _normalize_source(source, directory, epoch):
+    """Write the same source payload with canonical tar and gzip metadata."""
+    _archive_contents(source)
+    directory.mkdir()
+    target = directory / source.name
+    with (tarfile.open(source, "r:gz") as original, target.open("xb") as raw,
+          GzipFile(filename="", mode="wb", fileobj=raw, mtime=epoch) as compressed,
+          tarfile.open(fileobj=compressed, mode="w|", format=tarfile.PAX_FORMAT) as normalized):
+        for member in sorted(original.getmembers(), key=lambda entry: entry.name):
+            entry = tarfile.TarInfo(member.name)
+            entry.mtime = epoch
+            if member.isdir():
+                entry.type = tarfile.DIRTYPE
+                entry.mode = 0o755
+                normalized.addfile(entry)
+            else:
+                entry.mode = 0o644 | (member.mode & 0o111)
+                entry.size = member.size
+                with original.extractfile(member) as payload:
+                    normalized.addfile(entry, payload)
+    return target
+
+
+def _match_assets(directory, wheel, source, *, exact=False):
     verify_assets(directory, {wheel.name, source.name})
     for built in (wheel, source):
-        if _archive_contents(built) != _archive_contents(directory / built.name):
+        existing = directory / built.name
+        if exact and _sha256(built) != _sha256(existing):
+            raise ValueError(f"bytes of {built.name} do not match the Git build")
+        if not exact and _archive_contents(built) != _archive_contents(existing):
             raise ValueError(f"contents of {built.name} do not match the Git build")
 
 
@@ -113,7 +140,9 @@ def _export(directory, wheel, source):
     (directory / "SHA256SUMS").write_text(manifest, encoding="ascii", newline="\n")
 
 
-def reproduce(repo, revision, *, assets=None, export=None):
+def reproduce(repo, revision, *, assets=None, exact=False, export=None):
+    if exact and assets is None:
+        raise ValueError("exact comparison requires release assets")
     commit = subprocess.check_output(
         ["git", "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}"], cwd=repo, text=True
     ).strip()
@@ -130,6 +159,7 @@ def reproduce(repo, revision, *, assets=None, export=None):
                        cwd=root, env=env, stdout=sys.stderr, check=True)
         source, = direct.glob("*.tar.gz")
         wheel, = direct.glob("*.whl")
+        source = _normalize_source(source, root / "normalized", int(epoch))
         _check_source(source)
         subprocess.run([sys.executable, "-m", "pip", "--disable-pip-version-check", "--no-cache-dir", "wheel", "--no-deps",
                         "--no-build-isolation", str(source), "--wheel-dir", str(rebuilt)],
@@ -139,7 +169,7 @@ def reproduce(repo, revision, *, assets=None, export=None):
         if rebuilt_wheel.name != wheel.name or _sha256(rebuilt_wheel) != wheel_sha256:
             raise ValueError("building the source distribution did not reproduce the checkout wheel")
         if assets is not None:
-            _match_assets(assets, wheel, source)
+            _match_assets(assets, wheel, source, exact=exact)
         if export is not None:
             _export(export, wheel, source)
         return {"commit": commit, "source_date_epoch": int(epoch), "python": platform.python_version(),
@@ -147,14 +177,16 @@ def reproduce(repo, revision, *, assets=None, export=None):
                 "build": version("build"), "setuptools": version("setuptools"),
                 "source": {"name": source.name, "sha256": _sha256(source)},
                 "wheel": {"name": wheel.name, "sha256": wheel_sha256}, "status": "match",
-                **({"release_asset_contents": "match"} if assets is not None else {})}
+                **({"release_asset_contents": "match", "release_asset_bytes": "match" if exact else None}
+                   if assets is not None else {})}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("revision", nargs="?", default="HEAD", help="Git revision to build")
     parser.add_argument("--assets", type=Path, help="verify existing release assets against the Git build")
+    parser.add_argument("--exact", action="store_true", help="require byte-for-byte matches with --assets")
     parser.add_argument("--export", type=Path, help="export checked distributions and checksums to a new directory")
     args = parser.parse_args()
     print(json.dumps(reproduce(Path(__file__).resolve().parents[1], args.revision,
-                               assets=args.assets, export=args.export), sort_keys=True))
+                               assets=args.assets, exact=args.exact, export=args.export), sort_keys=True))

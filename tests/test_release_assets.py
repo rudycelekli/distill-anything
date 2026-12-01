@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
-from scripts.reproduce_release import _archive_contents, _export, _match_assets
+from scripts.reproduce_release import _archive_contents, _export, _match_assets, _normalize_source
 from scripts.verify_release_assets import verify_assets
 
 
@@ -40,9 +40,36 @@ class ReleaseAssetsTest(unittest.TestCase):
                     verify_assets(assets, {wheel.name, source.name})
                     if changed is None:
                         _match_assets(assets, wheel, source)
+                        with self.assertRaisesRegex(ValueError, "bytes of .* do not match"):
+                            _match_assets(assets, wheel, source, exact=True)
                     else:
                         with self.assertRaisesRegex(ValueError, "do not match the Git build"):
                             _match_assets(assets, wheel, source)
+
+    def test_source_normalization_is_independent_of_build_metadata(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            outputs = []
+            for index, names in enumerate((("pkg/main.py", "pkg/run.sh"), ("pkg/run.sh", "pkg/main.py"))):
+                parent = root / str(index)
+                parent.mkdir()
+                package = parent / "pkg.tar.gz"
+                with tarfile.open(package, "w:gz") as archive:
+                    info = tarfile.TarInfo("pkg")
+                    info.type = tarfile.DIRTYPE
+                    info.mode = 0o777 - index
+                    archive.addfile(info)
+                    for name in names:
+                        item = tarfile.TarInfo(name)
+                        item.uid, item.gid, item.mtime = index + 1, index + 2, 100 + index
+                        item.mode = 0o755 if name.endswith(".sh") else 0o664
+                        data = name.encode()
+                        item.size = len(data)
+                        archive.addfile(item, BytesIO(data))
+                normalized = _normalize_source(package, parent / "normalized", 1_700_000_000)
+                self.assertEqual(_archive_contents(normalized), _archive_contents(package))
+                outputs.append(normalized.read_bytes())
+            self.assertEqual(outputs[0], outputs[1])
 
     def test_archive_member_must_have_an_unambiguous_path(self):
         with TemporaryDirectory() as temp:

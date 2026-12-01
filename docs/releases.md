@@ -39,11 +39,13 @@ gh workflow run test.yml --ref main \
 
 ## Rebuild from the source distribution
 
-The Python 3.14 CI jobs on Linux, macOS, and Windows compare a wheel
-built from a clean Git snapshot with a second wheel built from its source
-distribution. Both paths use the commit timestamp as `SOURCE_DATE_EPOCH`
-and the same build tools. The check requires identical wheel filenames
-and SHA-256 digests on each runner. The source archive must contain the
+The Python 3.14 CI jobs on Linux, macOS, and Windows build both
+distributions twice from the same clean Git snapshot. Each job checks
+that both archives match byte for byte and that the source archive
+rebuilds the same wheel. Builds use the commit timestamp as
+`SOURCE_DATE_EPOCH`. The source archive also uses that timestamp for
+tar members and gzip, with stable member order and ownership.
+The source archive must contain the
 authoring examples, editor schema, Rust sources and lockfiles, and
 benchmark receipts. Local build targets and private artifacts are excluded.
 
@@ -60,6 +62,8 @@ manifest. Use `--assets DIRECTORY` to compare existing release assets with
 the clean Git build. This checks member names, file contents, and executable
 bits independently of ZIP and gzip compression. It also verifies the
 exact uploaded bytes against `SHA256SUMS`.
+Use `--assets DIRECTORY --exact` to require identical bytes on the same
+build environment.
 
 The JSON output records the revision, release filenames, tool versions,
 and hashes. This comparison applies to both build paths on the same host
