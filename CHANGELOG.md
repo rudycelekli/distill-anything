@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Pin the exact raw input bytes used in a workflow comparison.
+
 - Verify one exact release candidate wheel across the supported Python and OS matrix.
 
 - Compare exact outcomes from two workflow artifacts on the same JSONL stream.

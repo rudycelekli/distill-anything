@@ -1,4 +1,5 @@
 """Ordered streaming, output limits, and CLI publication regression tests."""
+from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
@@ -34,7 +35,8 @@ def _records(raw):
 
 class BatchTest(unittest.TestCase):
     def test_workflow_comparison_uses_exact_bounded_batch_outcomes(self):
-        rows = BytesIO(b'"type"\n"size"\n"fallback"\n"reason"\n' + b"x" * 60 + b'\n"end"')
+        raw = b'"type"\r\n"size"\n"fallback"\n"reason"\n' + b"x" * 60 + b'\n"end"'
+        input_pin = sha256(raw).hexdigest()
         baseline = {
             "type": Outcome("ok", 1), "size": Outcome("ok", "x" * 300),
             "fallback": Outcome("ok", True), "reason": Outcome("inconclusive", reason="earlier"),
@@ -45,10 +47,12 @@ class BatchTest(unittest.TestCase):
                      "reason": Outcome("inconclusive", reason="later")}
         with (patch("distillanything.batch.MAX_DOCUMENT", 200),
               patch("distillanything.batch.MAX_RECORD_BYTES", 16)):
-            report, code = compare_workflows(rows, baseline.__getitem__, candidate.__getitem__)
+            report, code = compare_workflows(BytesIO(raw), baseline.__getitem__, candidate.__getitem__,
+                                             expected_input_sha256=input_pin)
         self.assertEqual(code, 4)
         self.assertEqual((report["rows"], report["exact_matches"], report["first_difference_line"]), (6, 2, 1))
         self.assertEqual((report["baseline_ok"], report["candidate_ok"]), (3, 4))
+        self.assertEqual(report["input_sha256"], input_pin)
         self.assertEqual(report["changed_rows_by_transition"], {
             "ok_to_ok": 2, "ok_to_inconclusive": 0, "inconclusive_to_ok": 1,
             "inconclusive_to_inconclusive": 1,
@@ -70,8 +74,16 @@ class BatchTest(unittest.TestCase):
                                      capture_output=True)
             self.assertEqual(checked.returncode, 2)
             self.assertFalse(output.exists())
-            result = subprocess.run(command + ["--candidate-sha256", candidate["sha256"]],
-                                    input=b" PRIVATE \r\n\xff\n ok ", capture_output=True)
+            raw_input = b" PRIVATE \r\n\xff\n ok "
+            pin = sha256(raw_input).hexdigest()
+            bad_input = subprocess.run(command + ["--input-sha256", "0" * 64], input=raw_input,
+                                       capture_output=True)
+            self.assertEqual(bad_input.returncode, 2)
+            self.assertEqual(bad_input.stdout, b"")
+            self.assertIn(b"input does not match", bad_input.stderr)
+            self.assertFalse(output.exists())
+            result = subprocess.run(command + ["--candidate-sha256", candidate["sha256"], "--input-sha256", pin],
+                                    input=raw_input, capture_output=True)
             self.assertEqual(result.returncode, 4)
             self.assertEqual(result.stdout, b"")
             raw = output.read_bytes()
@@ -79,6 +91,7 @@ class BatchTest(unittest.TestCase):
             report = json.loads(raw)
             self.assertEqual((report["rows"], report["exact_matches"], report["first_difference_line"]), (3, 2, 1))
             self.assertEqual(report["candidate_sha256"], candidate["sha256"])
+            self.assertEqual(report["input_sha256"], pin)
 
     def test_raw_input_preserves_text_and_recovers_after_invalid_records(self):
         source = BytesIO(b'  raw "\\text"  \r\n\n\xff\n' + b"x" * 65_537 + b"\nlast\r")

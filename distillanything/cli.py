@@ -75,6 +75,7 @@ def _parser():
             command.add_argument("input", nargs="?", default="-", help="UTF-8 line stream from a file or stdin")
             command.add_argument("--input-format", choices=("json-string", "raw"), default="json-string",
                                  help="decode a JSON string or pass each UTF-8 line as text")
+            command.add_argument("--input-sha256", help="trusted SHA-256 of the raw input stream")
             for arm in ("baseline", "candidate"):
                 command.add_argument(f"--{arm}-sha256", help=f"trusted {arm} artifact commitment")
                 command.add_argument(f"--{arm}-trace", help=f"path to the matching {arm} trace")
@@ -144,7 +145,8 @@ def _dispatch(args):
                                  trace=load(args.candidate_trace) if args.candidate_trace else None)
         source = nullcontext(sys.stdin.buffer) if args.input == "-" else Path(args.input).open("rb")
         with source as stream:
-            report, code = compare_workflows(stream, left, right, raw_input=args.input_format == "raw")
+            report, code = compare_workflows(stream, left, right, raw_input=args.input_format == "raw",
+                                             expected_input_sha256=args.input_sha256)
         return {**report, "baseline_sha256": baseline["sha256"], "candidate_sha256": candidate["sha256"]}, code
     if args.command == "trial-report":
         from .trial import trial_report

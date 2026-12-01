@@ -45,7 +45,7 @@ For raw webhook exports, use:
 ```sh
 distill-workflows compare-workflows current.json candidate.json events.jsonl \
   --input-format raw --baseline-sha256 "$CURRENT_SHA256" \
-  --candidate-sha256 "$CANDIDATE_SHA256" -o comparison.json
+  --candidate-sha256 "$CANDIDATE_SHA256" --input-sha256 "$LOG_SHA256" -o comparison.json
 ```
 
 The command uses the same input and output limits as `run-batch`. It compares
@@ -54,6 +54,12 @@ The report includes counts by status transition, the first differing line,
 and both artifact hashes. It omits payloads and outputs. Without an input
 filename it reads standard input. Supply `--baseline-trace` or
 `--candidate-trace` to verify an original trace commitment.
+
+To reproduce a comparison on the same file, supply its raw byte hash
+with `--input-sha256`. The command hashes the stream as it reads it,
+including line endings and any bytes discarded from oversized lines.
+A mismatch exits 2 before writing a report. The report includes the input
+hash only when supplied. Keep hashes of private or guessable logs local.
 
 Exit code 0 means every output row matched, 4 means at least one differed,
 and 3 means no rows were supplied. Check the successful outcome counts as

@@ -1,5 +1,6 @@
 """Verify the installed wheel from an empty working directory."""
 import argparse
+from hashlib import sha256
 import importlib.metadata
 import json
 from pathlib import Path
@@ -60,9 +61,12 @@ def smoke(source, *, expected_version=None, basic=False):
                                 input=event, capture_output=True, check=True)
         assert json.loads(replay.stdout)["value"] == {"repository": "acme/widgets", "label": "unlabeled"}
         artifact = str(scaffold / "artifact.json")
-        comparison = subprocess.run([cli, "compare-workflows", artifact, artifact, "--input-format", "raw"],
+        input_pin = sha256(event).hexdigest()
+        comparison = subprocess.run([cli, "compare-workflows", artifact, artifact, "--input-format", "raw",
+                                    "--input-sha256", input_pin],
                                     input=event, capture_output=True, check=True)
-        assert json.loads(comparison.stdout)["exact_matches"] == 1
+        checked_comparison = json.loads(comparison.stdout)
+        assert checked_comparison["exact_matches"] == 1 and checked_comparison["input_sha256"] == input_pin
         typed = Path("installed-typed-scaffold")
         typed_spec = Path("typed-spec.json")
         subprocess.run([cli, "init-webhook", "-o", str(typed_spec)], check=True)

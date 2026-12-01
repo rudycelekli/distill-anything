@@ -1,16 +1,26 @@
 """Run prepared artifacts over a bounded, ordered UTF-8 JSON Lines stream."""
-from .codec import DocumentTooLarge, MAX_DOCUMENT, MAX_INPUT, Invalid, decode, encode
+from hashlib import sha256
+
+from .codec import DocumentTooLarge, MAX_DOCUMENT, MAX_INPUT, Invalid, decode, encode, is_digest
 from .runtime import Outcome, check_input
 
 # Each ASCII input byte can become six JSON bytes, plus quotes and CRLF.
 MAX_RECORD_BYTES = 6 * MAX_INPUT + 4
 
 
-def _input_lines(stream):
-    while raw := stream.readline(MAX_RECORD_BYTES + 1):
+def _input_lines(stream, *, hasher=None):
+    if hasher is None:
+        readline = stream.readline
+    else:
+        def readline(limit):
+            raw = stream.readline(limit)
+            hasher.update(raw)
+            return raw
+
+    while raw := readline(MAX_RECORD_BYTES + 1):
         if len(raw) > MAX_RECORD_BYTES:
             while raw and not raw.endswith(b"\n"):
-                raw = stream.readline(MAX_RECORD_BYTES + 1)
+                raw = readline(MAX_RECORD_BYTES + 1)
             yield None
         else:
             yield raw
@@ -75,14 +85,19 @@ def stream_batch(source, destination, runner, *, flush=False, raw_input=False):
     return refused
 
 
-def compare_workflows(source, baseline, candidate, *, raw_input=False):
+def compare_workflows(source, baseline, candidate, *, raw_input=False, expected_input_sha256=None):
     """Compare complete bounded JSONL outcomes without retaining inputs or values."""
     evaluate = _evaluate_raw if raw_input else _evaluate
+    hasher = None
+    if expected_input_sha256 is not None:
+        if not is_digest(expected_input_sha256):
+            raise Invalid("expected a lowercase input SHA-256 commitment")
+        hasher = sha256()
     changed = dict.fromkeys(("ok_to_ok", "ok_to_inconclusive", "inconclusive_to_ok",
                             "inconclusive_to_inconclusive"), 0)
     rows = matches = baseline_ok = candidate_ok = 0
     first_difference = None
-    for rows, raw in enumerate(_input_lines(source), 1):
+    for rows, raw in enumerate(_input_lines(source, hasher=hasher), 1):
         left, left_refused = _bounded_result(rows, evaluate(raw, baseline))
         right, right_refused = _bounded_result(rows, evaluate(raw, candidate))
         baseline_ok += not left_refused
@@ -95,6 +110,8 @@ def compare_workflows(source, baseline, candidate, *, raw_input=False):
         before = "inconclusive" if left_refused else "ok"
         after = "inconclusive" if right_refused else "ok"
         changed[f"{before}_to_{after}"] += 1
+    if hasher is not None and hasher.hexdigest() != expected_input_sha256:
+        raise Invalid("comparison input does not match its expected SHA-256")
     if not rows:
         status, code = "inconclusive", 3
     elif first_difference is not None:
@@ -104,4 +121,5 @@ def compare_workflows(source, baseline, candidate, *, raw_input=False):
     return {"version": 1, "scope": "exact comparison of two bounded workflow outputs",
             "status": status, "rows": rows, "exact_matches": matches,
             "baseline_ok": baseline_ok, "candidate_ok": candidate_ok,
-            "first_difference_line": first_difference, "changed_rows_by_transition": changed}, code
+            "first_difference_line": first_difference, "changed_rows_by_transition": changed,
+            **({"input_sha256": expected_input_sha256} if hasher is not None else {})}, code
