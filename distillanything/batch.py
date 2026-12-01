@@ -23,6 +23,22 @@ def _evaluate(raw, runner):
         value = decode(raw.decode("utf-8"))
     except (Invalid, UnicodeError):
         return Outcome("inconclusive", reason="expected a UTF-8 JSON string")
+    return _run_text(value, runner)
+
+
+def _evaluate_raw(raw, runner):
+    if raw is None:
+        return Outcome("inconclusive", reason="JSONL input record exceeds the wire byte limit")
+    if raw.endswith(b"\n"):
+        raw = raw[:-2] if raw.endswith(b"\r\n") else raw[:-1]
+    try:
+        value = raw.decode("utf-8")
+    except UnicodeError:
+        return Outcome("inconclusive", reason="expected a UTF-8 text line")
+    return _run_text(value, runner)
+
+
+def _run_text(value, runner):
     try:
         check_input(value)
     except Invalid as exc:
@@ -46,11 +62,12 @@ def _bounded_result(line, outcome):
     return data, outcome.status != "ok"
 
 
-def stream_batch(source, destination, runner, *, flush=False):
+def stream_batch(source, destination, runner, *, flush=False, raw_input=False):
     """Write one result per physical input line and return the refusal count."""
     refused = 0
+    evaluate = _evaluate_raw if raw_input else _evaluate
     for number, raw in enumerate(_input_lines(source), 1):
-        data, rejected = _bounded_result(number, _evaluate(raw, runner))
+        data, rejected = _bounded_result(number, evaluate(raw, runner))
         destination.write(data)
         if flush:
             destination.flush()

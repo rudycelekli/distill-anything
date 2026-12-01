@@ -33,6 +33,40 @@ def _records(raw):
 
 
 class BatchTest(unittest.TestCase):
+    def test_raw_input_preserves_text_and_recovers_after_invalid_records(self):
+        source = BytesIO(b'  raw "\\text"  \r\n\n\xff\n' + b"x" * 65_537 + b"\nlast\r")
+        result = BytesIO()
+        failures = stream_batch(source, result, lambda value: Outcome("ok", value), raw_input=True)
+        rows = _records(result.getvalue())
+        self.assertEqual(failures, 2)
+        self.assertEqual([row["value"] for row in rows], ['  raw "\\text"  ', "", None, None, "last\r"])
+        self.assertEqual(rows[2]["reason"], "expected a UTF-8 text line")
+        self.assertIn("byte budget", rows[3]["reason"])
+
+    def test_raw_webhooks_match_the_wrapped_batch_output(self):
+        from distillanything.catalog import try_recipe
+
+        report, _ = try_recipe("webhook-priority", include_artifact=True)
+        payloads = ['{"payload":{"tickets":[{"priority":"  HIGH  "}]}}',
+                    '{"payload":{"tickets":[]}}', '{"bad":1,"bad":2}',
+                    '{"payload":{"tickets":[{"priority":" ÉLEVÉ "}]}}']
+        with TemporaryDirectory() as tmp:
+            artifact = Path(tmp) / "artifact.json"
+            target = Path(tmp) / "output.jsonl"
+            write_new(artifact, report["artifact"])
+            wrapped = b"\n".join(encode(payload) for payload in payloads)
+            raw = "\r\n".join(payloads).encode("utf-8")
+            reference = subprocess.run(_cli(artifact), input=wrapped, capture_output=True)
+            replay = subprocess.run(_cli(artifact, "--input-format", "raw", "-o", str(target)),
+                                    input=raw, capture_output=True)
+            self.assertEqual((reference.returncode, replay.returncode), (3, 3))
+            self.assertEqual(target.read_bytes(), reference.stdout)
+            self.assertEqual([row["value"] for row in _records(reference.stdout)], ["high", None, None, "élevé"])
+            bad_mode = subprocess.run(_cli(artifact, "--input-format", "raw", "--rust-binary", "missing"),
+                                      input=raw, capture_output=True)
+            self.assertEqual(bad_mode.returncode, 2)
+            self.assertIn(b"requires --input-format json-string", bad_mode.stderr)
+
     def test_one_result_per_physical_line_and_continues_past_oversize(self):
         source = BytesIO(b'" one "\r\n\n{"wrong":1}\n' + b"x" * 130 + b'\n" last "')
         result = BytesIO()

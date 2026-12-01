@@ -53,7 +53,9 @@ def _parser():
         if name in ("run", "rollback", "verify", "run-batch"):
             command.add_argument("--artifact-sha256", help="trusted expected artifact commitment")
         if name == "run-batch":
-            command.add_argument("input", nargs="?", default="-", help="UTF-8 JSON Lines file or stdin")
+            command.add_argument("input", nargs="?", default="-", help="UTF-8 line stream from a file or stdin")
+            command.add_argument("--input-format", choices=("json-string", "raw"), default="json-string",
+                                 help="decode a JSON string or pass each UTF-8 line as text")
             command.add_argument("--trace", help="verify the original trace commitment before reading inputs")
             command.add_argument("--rust-binary", help="opt in to a trusted local Rust worker executable")
         if name in ("compare-batch", "verify-batch-receipt"):
@@ -187,6 +189,8 @@ def _dispatch(args):
 def _run_batch(args):
     from .batch import stream_batch
 
+    if args.input_format == "raw" and args.rust_binary is not None:
+        raise Invalid("the Rust batch worker requires --input-format json-string")
     candidate, baseline = compile_plan(load(args.artifact), expected_sha256=args.artifact_sha256,
                                        trace=load(args.trace) if args.trace else None)
     runner = prepare_plan(candidate, baseline)
@@ -199,7 +203,8 @@ def _run_batch(args):
     target = nullcontext(sys.stdout.buffer) if args.output is None else new_output(args.output)
     with source as input_stream, target as output_stream:
         if worker is None:
-            refused = stream_batch(input_stream, output_stream, runner, flush=args.output is None)
+            refused = stream_batch(input_stream, output_stream, runner, flush=args.output is None,
+                                   raw_input=args.input_format == "raw")
         else:
             refused = stream_rust_batch(input_stream, output_stream, runner, worker, flush=args.output is None)
         output_stream.flush()

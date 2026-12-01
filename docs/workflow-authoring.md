@@ -106,3 +106,10 @@ and `suite.json`. The sample batch above exits with code 3 because its
 second row is an expected refusal. Keep exported inputs and labels private
 when they contain private data. Use separately controlled examples for
 holdout evaluation. Scaffold checks cover development examples only.
+
+To run the artifact over an existing log with one webhook object per line:
+
+```sh
+distill-workflows run-batch my-workflow/artifact.json webhook-events.jsonl \
+  --input-format raw -o results.jsonl
+```

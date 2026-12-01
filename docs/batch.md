@@ -2,7 +2,7 @@
 
 Use `run-batch` to replay a compiled artifact on UTF-8 JSON Lines. Each
 line contains one JSON string. For a workflow that parses JSON objects,
-encode each object as a string on the wire.
+use `--input-format raw` to read an existing JSONL export directly.
 
 ```sh
 printf '%s\n' '"  HIGH  "' '"normal"' |
@@ -17,12 +17,30 @@ distill-workflows run-batch artifact.json inputs.jsonl \
   --artifact-sha256 "$ARTIFACT_SHA256" --trace trace.json -o results.jsonl
 ```
 
+## Read webhook exports and text logs
+
+```sh
+distill-workflows run-batch artifact.json webhook-events.jsonl \
+  --input-format raw -o results.jsonl
+```
+
+Raw mode passes each physical UTF-8 line to the workflow as text. It
+removes an LF or CRLF delimiter and preserves every other character,
+including spaces and quotes. A blank line supplies an empty string. For
+a JSON-object workflow, the workflow itself validates that each line is
+a JSON object, so malformed or unsupported events still receive ordered
+refusal records. Multiline JSON documents require one object per physical
+line before running the batch. The Rust worker and existing batch
+comparison receipts use the default `json-string` input format.
+
+## Output and errors
+
 The command verifies and prepares the artifact once. Each output line contains
 the 1-based physical input `line`, `status`, `value`, `reason`, and `fallback`.
-Records stay in input order. Malformed UTF-8, invalid JSON, non-string inputs,
-and records outside the byte budget produce an inconclusive result and allow
-later lines to run. Blank lines count as invalid records. A final input line
-without a newline is accepted if its JSON is valid.
+Records stay in input order. Malformed UTF-8 and records outside the byte
+budget produce an inconclusive result and allow later lines to run. In
+the default JSON-string format, blank lines, invalid JSON, and non-string
+values are refused. A final input line can omit the newline in either mode.
 
 Decoded inputs use the workflow's 65,536 UTF-8 byte limit. A JSONL wire
 record may use up to 393,220 bytes, which accommodates escaped input and

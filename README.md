@@ -123,7 +123,7 @@ can pin and run an approved direct reference from the CLI.
 | `verify ARTIFACT --trace TRACE` | Replay compiler lineage and validate a supplied trace |
 | `digest FILE` | Create a canonical JSON commitment |
 | `run ARTIFACT INPUT` | Execute a content-addressed workflow artifact |
-| `run-batch ARTIFACT [INPUT]` | Stream ordered JSONL results from a single prepared artifact |
+| `run-batch ARTIFACT [INPUT] [--input-format raw]` | Stream ordered results from JSON strings or raw lines, including webhook objects |
 | `compare-batch ARTIFACT INPUT --rust-binary PATH` | Compare cold CLI speed and exact JSONL output on your file |
 | `verify-batch-receipt RECEIPT ARTIFACT INPUT --rust-binary PATH` | Replay both backends and verify a matching receipt |
 | `rollback ARTIFACT INPUT` | Execute the original workflow from the manifest |

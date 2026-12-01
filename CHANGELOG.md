@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Run compiled workflows directly on webhook JSONL or plain-text streams
+  with `run-batch --input-format raw`.
+
 - Generate an editable JSON-to-record workflow with `scaffold-webhook`,
   check exact caller-supplied examples, and export a replayable development suite.
 
