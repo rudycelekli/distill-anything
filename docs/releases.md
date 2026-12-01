@@ -12,6 +12,20 @@ The distribution name is `distill-anything-workflows`. The shortened
 keeps the project title Distill Anything and provides `distill-workflows` as
 the install command's companion CLI.
 
+## Verify the published wheel
+
+Run the install matrix with the released tag and the wheel's SHA-256 from
+the release checksum file. Each runner installs that exact wheel with pip's
+hash enforcement. The smoke check exercises the demo, batch input through
+stdin, custody hash command, and historical artifact verification outside
+the checkout on Linux, macOS, and Windows using Python 3.11, 3.14, and 3.15.
+
+```sh
+gh workflow run test.yml --ref main \
+  -f release_tag=v0.5.0a5 \
+  -f wheel_sha256=18b1487874b6ca079b4f7ec9e84edd62ec7434a249fce1f6159e23fa77d4dfc4
+```
+
 ## PyPI Trusted Publishing
 
 Register a pending GitHub Trusted Publisher in

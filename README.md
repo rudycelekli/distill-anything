@@ -110,5 +110,6 @@ python -m examples.benchmark artifacts/reproduction
 - [Verify Anything integration](docs/oracle.md)
 - [Upstream research](docs/upstream-research.md)
 - [Acceptance and release status](docs/acceptance.md)
+- [Release verification and publishing](docs/releases.md)
 - [Contributing](CONTRIBUTING.md)
 - [MIT license](LICENSE)

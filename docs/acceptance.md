@@ -105,7 +105,7 @@ independent sign-off, and a fully loaded cost ledger remain outstanding.
 A clean installation can run a custodian-controlled evaluation with the
 built-in exact JSON oracle. CI runs the public synthetic rehearsal and checks
 the installed wheel outside the repository checkout on Linux, macOS, and
-Windows with Python 3.11 and 3.14.
+Windows with Python 3.11, 3.14, and 3.15.
 Verify Anything remains available as a separate oracle for teams that can
 provision it. The rehearsal checks the tooling and carries no independent
 production evaluation or cost attestation.
