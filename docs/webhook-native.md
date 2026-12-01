@@ -379,3 +379,39 @@ loopback require independent records for a
 python -m experiments.webhook_extension_service artifacts/webhook \
   artifacts/webhook/extension-service-replay.json
 ```
+
+### External JSON conformance replay
+
+All six implementations matched the expected outcome on all **271
+comparable cases** from a pinned revision of JSONTestSuite. This includes
+93 accepted values, 174 grammar refusals, two duplicate-key refusals,
+and two input-size refusals. The latter four exercise Distill Anything's
+stricter input policy. Rust handled all 93 accepts directly and deferred
+all 178 refusals. The standalone native extractor also deferred all 12
+fixtures whose bytes could not enter the UTF-8 text API. The 35 fixtures
+marked implementation-dependent upstream are recorded as excluded.
+[JSONTestSuite labels](https://github.com/nst/JSONTestSuite/tree/1ef36fa01286573e846ac449e8683f8833c5b26a#readme)
+· [Measured counts and commitments](../results/webhook/json-conformance.json)
+
+Each fixture is inserted as a value in an unused field alongside a known
+webhook branch. The interpreted and compiled Python workflows, all three
+fixed-path controls, and the Rust extension with Python fallback must
+agree on the branch or refusal, including the returned reason and fallback
+flag. This tests parser behavior on externally authored inputs within a
+locally constructed webhook. The suite is public and this run measures
+correctness only.
+
+Run the native workflow manually to replay on the supported CI platforms,
+or use the following commands from the repository with the extension
+installed. The runner checks a commitment to every fixture name and its
+raw bytes.
+
+```sh
+git init artifacts/json-test-suite
+git -C artifacts/json-test-suite remote add origin https://github.com/nst/JSONTestSuite.git
+git -C artifacts/json-test-suite sparse-checkout set test_parsing
+git -C artifacts/json-test-suite fetch --depth=1 --filter=blob:none origin 1ef36fa01286573e846ac449e8683f8833c5b26a
+git -C artifacts/json-test-suite -c core.autocrlf=false checkout --detach FETCH_HEAD
+python -m experiments.webhook_json_conformance artifacts/json-test-suite/test_parsing \
+  artifacts/webhook/json-conformance-replay.json
+```

@@ -1,6 +1,7 @@
 name: Native webhook experiment
 
 on:
+  workflow_dispatch:
   push:
     paths:
       - .github/workflows/native-webhook.yml
@@ -75,3 +76,29 @@ jobs:
           subprocess.run([sys.executable, "-c", "from distill_webhook_native import extract"], check=True)
           subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests",
                           "-p", "test_webhook_extension.py", "-v"], check=True)
+      - name: Check out pinned JSON conformance fixtures
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+        with:
+          repository: nst/JSONTestSuite
+          ref: 1ef36fa01286573e846ac449e8683f8833c5b26a
+          sparse-checkout: test_parsing
+          path: json-test-fixtures
+          persist-credentials: false
+      - name: Replay JSON conformance fixtures through all controls
+        if: github.event_name == 'workflow_dispatch'
+        shell: python
+        run: |
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          output = Path(os.environ["RUNNER_TEMP"]) / "json-conformance.json"
+          subprocess.run([sys.executable, "-m", "experiments.webhook_json_conformance",
+                          "json-test-fixtures/test_parsing", str(output)], check=True)
+          print(output.read_text(encoding="ascii"))
