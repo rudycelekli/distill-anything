@@ -75,6 +75,22 @@ def smoke(source, *, expected_version=None, basic=False):
         selectors = json.loads(subprocess.check_output([cli, "inspect-webhook", str(sample)]))
         assert selectors == {"version": 1, "fields": [{"pointer": "/items/0/a~1b", "type": "boolean"}],
                              "truncated": False}
+        custom = Path("custom-spec.json")
+        subprocess.run([cli, "init-webhook", "--sample", str(sample), "--field", "active", "/items/0/a~1b",
+                        "-o", str(custom)], check=True)
+        assert json.loads(custom.read_bytes())["fields"]["active"]["type"] == "boolean"
+        command = [cli, "scaffold-webhook", str(custom), "--output-dir", "custom-workflow"]
+        unlabeled = subprocess.run(command, capture_output=True)
+        assert unlabeled.returncode == 2
+        assert json.loads(unlabeled.stderr)["pointer"] == "/examples/0/expected"
+        assert not Path("custom-workflow").exists()
+        spec = json.loads(custom.read_bytes())
+        spec["examples"][0]["expected"] = {"active": False}
+        spec["examples"].append({"id": "missing", "input": {"items": []}, "expected": None})
+        custom.write_text(json.dumps(spec), encoding="utf-8")
+        subprocess.run(command + ["--summary"], check=True)
+        trial = json.loads(subprocess.check_output([cli, "trial-report", "custom-workflow"]))
+        assert (trial["status"], trial["matched_outputs"], trial["matched_refusals"]) == ("match", 1, 1)
         editor_schema = json.loads(subprocess.check_output([cli, "schema", "--webhook"]))
         assert editor_schema == json.loads((source / "schemas/webhook-scaffold-v1.schema.json").read_bytes())
         subprocess.run([cli, "scaffold-webhook", str(typed_spec), "--output-dir", str(typed), "--summary"],

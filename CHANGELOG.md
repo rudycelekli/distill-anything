@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Draft a webhook spec from a local sample and explicitly selected fields, with the expected output left for the developer to label.
+
 - Inspect and profile webhook samples through the optional MCP server.
 
 - Pin the exact raw input bytes used in a workflow comparison.

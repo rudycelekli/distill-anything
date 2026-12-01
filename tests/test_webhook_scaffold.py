@@ -319,6 +319,26 @@ class WebhookScaffoldTest(unittest.TestCase):
         with self.assertRaisesRegex(Invalid, "invalid text default"):
             scaffold_webhook(spec)
 
+    def test_init_webhook_rejects_missing_unsupported_and_ambiguous_draft_selections(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            sample = root / "sample.json"
+            sample.write_text('{"a":1,"b":null,"c":true}', encoding="utf-8")
+            target = root / "draft.json"
+            command = [sys.executable, "-m", "distillanything", "init-webhook", "-o", str(target)]
+            for args, pointer in (
+                (["--sample", str(sample)], None),
+                (["--field", "out", "/a"], None),
+                (["--sample", str(sample), "--field", "out", "/missing"], "/fields/out/pointer"),
+                (["--sample", str(sample), "--field", "out", "/b"], "/fields/out/pointer"),
+                (["--sample", str(sample), "--field", "out", "/a", "--field", "out", "/c"], "/fields/out"),
+            ):
+                with self.subTest(args=args):
+                    result = subprocess.run(command + args, capture_output=True)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(json.loads(result.stderr).get("pointer"), pointer)
+                    self.assertFalse(target.exists())
+
     def test_typed_fields_preserve_values_and_refuse_coercion(self):
         with TemporaryDirectory() as temp:
             template = Path(temp) / "typed-spec.json"

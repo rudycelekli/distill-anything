@@ -83,6 +83,10 @@ def _parser():
             command.add_argument("input", nargs="?", default="-", help="raw UTF-8 JSON Lines from a file or stdin")
             command.add_argument("--alias-conflicts", action="store_true",
                                  help="count shadowed paths with different outputs or invalid values")
+        if name == "init-webhook":
+            command.add_argument("--sample", help="local JSON object to copy into an unlabeled draft")
+            command.add_argument("--field", action="append", nargs=2, metavar=("NAME", "POINTER"),
+                                 help="map an output name to a JSON Pointer in the sample (repeatable)")
         if name == "trial-report":
             command.add_argument("directory", help="directory containing artifact.json and suite.json")
         if name in ("compare-batch", "verify-batch-receipt"):
@@ -133,6 +137,17 @@ def _parser():
     return parser
 
 
+def _read_webhook_sample(path):
+    with Path(path).open("rb") as stream:
+        raw = stream.read(MAX_INPUT + 1)
+    if len(raw) > MAX_INPUT:
+        raise Invalid("input must be UTF-8 text within the byte budget")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeError as exc:
+        raise Invalid("input must be UTF-8 text within the byte budget") from exc
+
+
 def _dispatch(args):
     if args.command == "compare-workflows":
         from .batch import compare_workflows
@@ -164,15 +179,7 @@ def _dispatch(args):
     if args.command == "inspect-webhook":
         from .webhook import inspect_webhook
 
-        with Path(args.input).open("rb") as stream:
-            raw = stream.read(MAX_INPUT + 1)
-        if len(raw) > MAX_INPUT:
-            raise Invalid("input must be UTF-8 text within the byte budget")
-        try:
-            text = raw.decode("utf-8")
-        except UnicodeError as exc:
-            raise Invalid("input must be UTF-8 text within the byte budget") from exc
-        return inspect_webhook(text), 0
+        return inspect_webhook(_read_webhook_sample(args.input)), 0
     if args.command == "profile-webhook":
         from .webhook import profile_webhook
 
@@ -306,9 +313,12 @@ def main(argv=None):
         if args.command == "run-batch":
             return _run_batch(args)
         if args.command == "init-webhook":
-            from .webhook import webhook_template
+            from .webhook import draft_webhook, webhook_template
 
-            template = webhook_template()
+            if (args.sample is None) != (args.field is None):
+                raise Invalid("--sample and at least one --field must be supplied together")
+            template = (webhook_template() if args.sample is None else
+                        draft_webhook(_read_webhook_sample(args.sample), args.field))
             if args.output:
                 write_new_bytes(args.output, template)
             else:

@@ -11,7 +11,7 @@ from .ir import (
     MAX_ARGUMENT_LENGTH, MAX_NODES, MAX_POINTERS, MAX_STEPS, STEPS, Node, Workflow, WorkflowValidationError,
     parse, pointer_tokens,
 )
-from .runtime import TEXT_STEPS, Outcome, _json_object, _resolve_pointer, check_input, execute
+from .runtime import TEXT_STEPS, Outcome, _json_object, _json_pointer_value, _resolve_pointer, check_input, execute
 
 
 _FIELD_TYPES = {"text": ("json_text_at", str), "integer": ("json_integer_at", int),
@@ -87,6 +87,36 @@ def inspect_webhook(text):
             return {"version": 1, "fields": found, "truncated": True}
         found.append(field)
     return {"version": 1, "fields": found, "truncated": False}
+
+
+def draft_webhook(text, selections):
+    """Start a spec from explicit field selections, leaving the expected output blank."""
+    check_input(text)
+    payload = _json_object(text)
+    if not 1 <= len(selections) <= MAX_NODES - 2:
+        raise WorkflowValidationError(f"choose 1 to {MAX_NODES - 2} fields", "/fields")
+    mapping = {}
+    for key, pointer in selections:
+        path = _member_path("/fields", key)
+        if key in mapping:
+            raise WorkflowValidationError("duplicate output field", path)
+        selector = {"pointer": pointer, "steps": []}
+        _selector_paths(selector, path)
+        try:
+            value = _json_pointer_value(payload, pointer_tokens(pointer), expected_type=None)
+        except Invalid as exc:
+            raise WorkflowValidationError(str(exc), path + "/pointer") from exc
+        kind = _SELECTOR_TYPES.get(type(value))
+        if kind is None:
+            raise WorkflowValidationError("select a string, integer, or boolean value", path + "/pointer")
+        mapping[key] = {**selector, "type": kind}
+    spec = {"version": 1, "name": "custom_webhook", "fields": mapping,
+            "examples": [{"id": "sample", "input": payload, "expected": {}}]}
+    _parse_spec(spec)
+    result = (json.dumps(spec, ensure_ascii=True, indent=2) + "\n").encode("ascii")
+    if len(result) > MAX_DOCUMENT:
+        raise Invalid("webhook draft exceeds the document byte limit")
+    return result
 
 
 def _workflow(name, mapping):

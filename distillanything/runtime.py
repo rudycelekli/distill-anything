@@ -69,7 +69,7 @@ def _json_pointer_value(value, tokens, default=None, *, expected_type=str):
         if default is not None:
             return default
         raise Invalid("JSON Pointer does not resolve")
-    if type(value) is not expected_type:
+    if expected_type is not None and type(value) is not expected_type:
         raise Invalid(f"JSON Pointer must resolve to {_TYPE_NAMES[expected_type]}")
     return value
 

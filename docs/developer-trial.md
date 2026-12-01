@@ -16,12 +16,10 @@ python -m venv .venv
 ```
 
 Activate the environment with `source .venv/bin/activate` on macOS or Linux,
-or `.\.venv\Scripts\Activate.ps1` in PowerShell. Then install and export
-the example.
+or `.\.venv\Scripts\Activate.ps1` in PowerShell. Then install the package.
 
 ```sh
 python -m pip install "git+https://github.com/rudycelekli/distill-anything.git@main"
-distill-workflows init-webhook -o my-spec.json
 ```
 
 ## Check your workflow
@@ -36,10 +34,18 @@ distill-workflows inspect-webhook sample.json
 The list contains paths and types. Object keys can contain sensitive
 information, so keep this output local too.
 
-1. Open `my-spec.json`. Change the field mappings and example
-   inputs. Label at least one successful input and one refusal. Set the
-   expected value to `null` for a refusal, such as a required field with
-   the wrong type. Keep the spec and generated workflow in a private
+Choose the fields you need and substitute their JSON Pointers below. Add
+a `--field NAME POINTER` for each output key.
+
+```sh
+distill-workflows init-webhook --sample sample.json --field repository /repository/full_name -o my-spec.json
+```
+
+1. Open `my-spec.json`. It contains a copy of the sample and its selected
+   field types. Fill in the blank `expected` object with the output your
+   task requires. Add a separate example with `expected` set to `null`
+   for a refusal, such as a required field with the wrong type. Keep the
+   spec and generated workflow in a private
    working directory if they contain sensitive data.
    If you have a JSONL log, run `distill-workflows profile-webhook my-spec.json sample.jsonl`
    to find missing fields and incompatible types before labeling examples.
