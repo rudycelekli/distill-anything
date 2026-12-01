@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add `run-batch --rust-binary` for optional Rust acceleration of verified
+  line-normalization workflows. Preserve the canonical JSONL output,
+  per-record refusals, and atomic file publication.
+
 ## 0.5.0a5
 
 - Extract nested text with `json_text_at` using JSON Pointer escapes and

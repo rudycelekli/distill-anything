@@ -33,7 +33,9 @@ The walkthrough covers authoring, compilation, artifact verification, and runnin
 the same artifact against a stream of inputs.
 
 For high-volume JSONL line normalization, try the
-[optional Rust accelerator](docs/rust-accelerator.md) from a checkout.
+[optional Rust accelerator](docs/rust-accelerator.md).
+[Batch benchmarks](docs/rust-accelerator-results.md) ·
+[Join the five-developer trial](https://github.com/rudycelekli/distill-anything/issues/1)
 
 ## Benchmark results
 

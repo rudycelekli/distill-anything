@@ -6,6 +6,19 @@ single `string_steps` output node that applies `line_endings` and then
 Python's rules. The Python CLI owns artifact verification, the batch input
 contract, refusal reasons, and atomic output publication.
 
+## Download the preview
+
+The [hosted verification run](https://github.com/rudycelekli/distill-anything/actions/runs/46573640457)
+has preview artifacts for Linux x64 and Windows x64. The macOS arm64
+artifact will appear there after its hosted job completes. The source
+build below is available on macOS now. Each artifact
+contains the wheel, worker, source commit, and SHA-256 checksums. GitHub
+requires sign-in for artifact downloads. Verify the hashes, install the
+downloaded wheel in a fresh environment, and use the downloaded worker path
+in the comparison commands below. On Linux and macOS, make the extracted
+worker executable with `chmod +x`. For another architecture, build from
+source.
+
 ## Build and compare locally
 
 Use a Git checkout, Python 3.11 or newer, and a stable Rust toolchain with
@@ -40,3 +53,7 @@ checking the artifact and worker protocol.
 
 Start performance comparisons with `-o`. Interactive stdout exchanges
 one row at a time to preserve streaming latency.
+[Benchmark results and raw samples](rust-accelerator-results.md)
+
+Trying the preview on a workflow of your own? Share what worked and where
+you got stuck in the [five-developer trial](https://github.com/rudycelekli/distill-anything/issues/1).
