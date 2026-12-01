@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Verify an exported webhook workflow and print a shareable developer trial report.
+
 - Support ordered webhook field aliases for schema migrations.
 
 - Point to invalid webhook spec members in CLI and MCP diagnostics.

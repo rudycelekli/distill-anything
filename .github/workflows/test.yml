@@ -120,6 +120,9 @@ jobs:
               recheck = subprocess.check_output([cli, "check-suite", str(scaffold / "artifact.json"),
                                                  str(scaffold / "suite.json")])
               assert json.loads(recheck)["matched"] == 3
+              trial = json.loads(subprocess.check_output([cli, "trial-report", str(scaffold)]))
+              assert trial["status"] == "match" and trial["matched_outputs"] == 2 and trial["matched_refusals"] == 1
+              assert trial["checkout_commit"] is None
               event = b'{"repository":{"full_name":"acme/widgets"},"issue":{"labels":[]}}\n'
               replay = subprocess.run([cli, "run-batch", str(scaffold / "artifact.json"), "--input-format", "raw"],
                                       input=event, capture_output=True, check=True)

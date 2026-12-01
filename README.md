@@ -117,6 +117,7 @@ can pin and run an approved direct reference from the CLI.
 | `schema [--webhook]` | Export an editor schema for a workflow or webhook spec |
 | `inspect-webhook INPUT` | Find selectable fields in a local JSON object |
 | `profile-webhook SPEC [INPUT]` | Count selector outcomes across a local JSONL sample |
+| `trial-report DIRECTORY` | Verify an exported workflow and report aggregate trial outcomes |
 | `inspect WORKFLOW [--trace TRACE]` | Check graph types and preview compiler passes |
 | `demo [--output-dir DIR]` | Run the packaged offline demonstration |
 | `catalog` | List packaged workflow recipes |

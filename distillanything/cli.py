@@ -28,6 +28,7 @@ def _parser():
         ("init-webhook", (), "export an editable webhook specification"),
         ("inspect-webhook", ("input",), "list usable selectors in a sample JSON object"),
         ("profile-webhook", ("spec",), "count selector outcomes over unlabeled JSON Lines"),
+        ("trial-report", (), "verify a local webhook bundle and emit shareable trial totals"),
         ("scaffold-webhook", ("spec",), "build and check a workflow from labeled webhook examples"),
         ("schema", (), "print the v1 workflow JSON Schema"),
         ("inspect", ("workflow",), "check workflow types and preview compiler passes"),
@@ -71,6 +72,8 @@ def _parser():
             command.add_argument("--rust-binary", help="opt in to a trusted local Rust worker executable")
         if name == "profile-webhook":
             command.add_argument("input", nargs="?", default="-", help="raw UTF-8 JSON Lines from a file or stdin")
+        if name == "trial-report":
+            command.add_argument("directory", help="directory containing artifact.json and suite.json")
         if name in ("compare-batch", "verify-batch-receipt"):
             command.add_argument("input", help="path to a UTF-8 JSON Lines file")
             command.add_argument("--rust-binary", required=True, help="path to a trusted local Rust worker")
@@ -117,6 +120,10 @@ def _parser():
 
 
 def _dispatch(args):
+    if args.command == "trial-report":
+        from .trial import trial_report
+
+        return trial_report(args.directory)
     if args.command == "check-recipe":
         from .catalog import check_recipe
 

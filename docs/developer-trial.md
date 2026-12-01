@@ -20,7 +20,7 @@ or `.\.venv\Scripts\Activate.ps1` in PowerShell. Then install and export
 the example.
 
 ```sh
-python -m pip install --report trial-install.json "git+https://github.com/rudycelekli/distill-anything.git@main"
+python -m pip install "git+https://github.com/rudycelekli/distill-anything.git@main"
 distill-workflows init-webhook -o my-spec.json
 ```
 
@@ -48,12 +48,13 @@ information, so keep this output local too.
 
    ```sh
    distill-workflows scaffold-webhook my-spec.json --output-dir checked --summary
-   distill-workflows verify checked/artifact.json
+   distill-workflows trial-report checked
    ```
 
-3. Stop the timer when the summary reports `match` and artifact verification
-   returns `ok`. The checks cover your development examples. Use a separately
-   controlled holdout for an acceptance decision.
+3. Stop the timer when the trial report returns `match`. The command verifies
+   the artifact and replays the saved labels. These checks cover your
+   development examples. Use a separately controlled holdout for an
+   acceptance decision.
 
 [Field mapping and defaults](workflow-authoring.md#bring-your-own-webhook)
 · [Run it on a JSONL log](batch.md#read-webhook-exports-and-text-logs)
@@ -61,16 +62,14 @@ information, so keep this output local too.
 ## Share the result
 
 Post a short report in the [developer trial thread](https://github.com/rudycelekli/distill-anything/issues/1).
-Use the commit ID in `trial-install.json` under
-`install[0].download_info.vcs_info.commit_id`. Copy only the JSON summary.
+Copy the JSON from `trial-report`. It includes the installed version and,
+for a GitHub trial install, the checkout commit when available.
 Leave out payloads, full check reports, raw error messages, and artifact files.
 
 ```text
-Platform and Python:
-Checkout commit:
 Minutes elapsed:
 Outcome: own workflow verified / example only / blocked
-Aggregate summary, if available:
+Trial report JSON, if available:
 First friction point, if any:
 ```
 

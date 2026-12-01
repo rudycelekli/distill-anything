@@ -1,0 +1,4 @@
+contact_links:
+  - name: Try Distill Anything on your own webhook
+    url: https://github.com/rudycelekli/distill-anything/issues/1
+    about: Run the 15-minute developer trial and share aggregate results or setup blockers.
