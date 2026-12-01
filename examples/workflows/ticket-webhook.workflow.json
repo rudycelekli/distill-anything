@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "ticket_webhook_priority",
+  "permissions": [],
+  "fallback": "baseline_once",
+  "nodes": [
+    {"id": "parsed", "op": "json_object", "args": ["input"], "config": [], "observed": false},
+    {"id": "raw_priority", "op": "json_text_at", "args": ["parsed"], "config": ["/payload/tickets/0/priority"], "observed": false},
+    {"id": "priority", "op": "string_steps", "args": ["raw_priority"], "config": ["strip", "lower"], "observed": false}
+  ],
+  "output": "priority"
+}

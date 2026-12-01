@@ -69,6 +69,7 @@
           "enum": [
             "json_object",
             "text_field",
+            "json_text_at",
             "string_steps",
             "bundle"
           ]
@@ -133,6 +134,32 @@
                 "maxItems": 1,
                 "items": {
                   "minLength": 1
+                }
+              },
+              "args": {
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "json_text_at"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "config": {
+                "minItems": 1,
+                "maxItems": 1,
+                "items": {
+                  "pattern": "^/(?:[^~]|~[01])*(?![\\s\\S])"
                 }
               },
               "args": {

@@ -46,3 +46,21 @@ against the declared graph and its operation and result commitments.
 `on_output_path` describes data dependence. Nodes outside that path can still
 enforce checks and fail. Inspection executes no nodes and emits no artifact.
 Performance and acceptance depend on measured paired outcomes.
+
+## Extract text from a webhook
+
+Use `json_text_at` when a field is nested inside an object or array. For
+example, `/payload/tickets/0/priority` selects the first ticket's priority.
+Use `~1` for a slash in an object key and `~0` for a literal tilde. Array
+indices are zero-based and use canonical decimal notation. Empty string
+values are valid. Missing paths and non-string values are inconclusive.
+[JSON Pointer specification](https://www.rfc-editor.org/rfc/rfc6901.html)
+
+The [ticket webhook example](../examples/workflows/ticket-webhook.workflow.json)
+parses the input, selects its priority, and normalizes the result. Its
+operations are already pure, so it compiles without a trace.
+
+```sh
+distill-workflows compile examples/workflows/ticket-webhook.workflow.json -o webhook.artifact.json
+distill-workflows run webhook.artifact.json examples/workflows/ticket-webhook.input.json
+```

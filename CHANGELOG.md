@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0a5
+
+- Extract nested text with `json_text_at` using JSON Pointer escapes and
+  zero-based array indexing. Missing paths and non-text values are inconclusive.
+- Prepare single-node text workflows without allocating a value-slot list
+  per input. Avoid UTF-8 encoding when a bounded input is entirely ASCII.
+
 ## 0.5.0a4
 
 - Add `run-batch` for ordered, bounded JSON Lines throughput from stdin or a file.

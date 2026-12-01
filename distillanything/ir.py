@@ -11,11 +11,13 @@ MAX_ARGUMENT_LENGTH = 128
 OPS = {
     "json_object": ("text", "record"),
     "text_field": ("record", "text"),
+    "json_text_at": ("record", "text"),
     "string_steps": ("text", "text"),
     "bundle": ("text", "record"),
 }
 STEPS = frozenset({"strip", "lower", "line_endings", "nfc"})
 ID = re.compile(r"[a-z][a-z0-9_]{0,47}\Z")
+_BAD_POINTER_ESCAPE = re.compile(r"~(?![01])")
 
 
 class WorkflowValidationError(Invalid):
@@ -24,6 +26,13 @@ class WorkflowValidationError(Invalid):
     def __init__(self, message, pointer):
         super().__init__(message)
         self.pointer = pointer
+
+
+def pointer_tokens(pointer):
+    """Split a non-root JSON Pointer using RFC 6901 escape order."""
+    if not pointer.startswith("/") or _BAD_POINTER_ESCAPE.search(pointer):
+        raise Invalid("expected a non-root JSON Pointer with valid ~0 and ~1 escapes")
+    return tuple(token.replace("~1", "/").replace("~0", "~") for token in pointer[1:].split("/"))
 
 
 def _fields_at(value, names, pointer):
@@ -102,6 +111,13 @@ def parse(value):
             raise WorkflowValidationError("invalid JSON parser configuration", pointer + "/config")
         if op == "text_field" and (len(config) != 1 or not config[0]):
             raise WorkflowValidationError("text field requires one key", pointer + "/config")
+        if op == "json_text_at":
+            if len(config) != 1:
+                raise WorkflowValidationError("json_text_at requires one JSON Pointer", pointer + "/config")
+            try:
+                pointer_tokens(config[0])
+            except Invalid as exc:
+                raise WorkflowValidationError(str(exc), pointer + "/config/0") from exc
         if op == "string_steps" and (not 1 <= len(config) <= MAX_STEPS or not set(config) <= STEPS):
             raise WorkflowValidationError("unsupported string step", pointer + "/config")
         nodes.append(Node(ident, op, tuple(args), tuple(config), observed))

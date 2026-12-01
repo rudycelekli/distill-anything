@@ -30,6 +30,7 @@ flowchart LR
 | --- | --- | --- |
 | `json_object` | text → record | Empty. Requires an object, unique keys, finite numbers, and JSON depth ≤64. |
 | `text_field` | record → text | One required field name. Empty string values are legal. |
+| `json_text_at` | record → text | One non-root JSON Pointer through objects and arrays. Missing and non-text values are inconclusive. |
 | `string_steps` | text → text | 1–16 ordered steps. Strip Unicode whitespace, lowercase, normalize Unicode NFC, or convert CRLF and CR to LF. |
 | `bundle` | text values → record | One distinct key per ordered input. |
 
@@ -117,7 +118,8 @@ deployment operations, credentials, shell execution, or model calls.
 ## Prepared execution and qualification
 
 Use `prepare_artifact` to verify and snapshot the manifest once before a batch
-of inputs. Pure nodes bind to precomputed slots and registered functions.
+of inputs. Pure nodes bind to precomputed slots and registered functions. A single
+pure text node runs directly with its bound transforms.
 Trace capture preserves its node-at-a-time observation contract. Prepared
 execution still checks each input and runs mandatory checks in order.
 

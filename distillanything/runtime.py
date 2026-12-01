@@ -1,10 +1,11 @@
 """Bounded execution and redacted trace capture for registered pure operations."""
+import re
 from dataclasses import dataclass
 from time import perf_counter_ns
 from unicodedata import normalize
 
 from .codec import MAX_INPUT, Invalid, decode, digest, encode
-from .ir import Node
+from .ir import Node, pointer_tokens
 
 RUNTIME = "python-pure-v1"
 TEXT_STEPS = {
@@ -14,6 +15,7 @@ TEXT_STEPS = {
     "line_endings": lambda value: value.replace("\r\n", "\n").replace("\r", "\n"),
 }
 
+_ARRAY_INDEX = re.compile(r"(?:0|[1-9][0-9]*)\Z")
 
 @dataclass(frozen=True)
 class Outcome:
@@ -24,11 +26,14 @@ class Outcome:
 
 
 def check_input(value):
-    try:
-        if type(value) is str and len(value.encode("utf-8")) <= MAX_INPUT:
+    if type(value) is str and len(value) <= MAX_INPUT:
+        if value.isascii():
             return
-    except UnicodeError:
-        pass
+        try:
+            if len(value.encode("utf-8")) <= MAX_INPUT:
+                return
+        except UnicodeError:
+            pass
     raise Invalid("input must be UTF-8 text within the byte budget")
 
 
@@ -46,12 +51,30 @@ def _text_field(record, name):
     return value
 
 
+def _json_pointer_text(value, tokens):
+    for token in tokens:
+        if type(value) is dict and token in value:
+            value = value[token]
+        elif type(value) is list and _ARRAY_INDEX.fullmatch(token) is not None:
+            index = int(token)
+            if index >= len(value):
+                raise Invalid("JSON Pointer does not resolve")
+            value = value[index]
+        else:
+            raise Invalid("JSON Pointer does not resolve")
+    if type(value) is not str:
+        raise Invalid("JSON Pointer must resolve to text")
+    return value
+
+
 def _operate(node, values):
     value = values[node.args[0]]
     if node.op == "json_object":
         return _json_object(value)
     if node.op == "text_field":
         return _text_field(value, node.config[0])
+    if node.op == "json_text_at":
+        return _json_pointer_text(value, pointer_tokens(node.config[0]))
     if node.op == "bundle":
         return {key: values[arg] for key, arg in zip(node.config, node.args, strict=True)}
     for step in node.config:
@@ -118,6 +141,9 @@ def _bind(node, indexes):
     if node.op == "text_field":
         key = node.config[0]
         return lambda slots: _text_field(slots[position], key)
+    if node.op == "json_text_at":
+        tokens = pointer_tokens(node.config[0])
+        return lambda slots: _json_pointer_text(slots[position], tokens)
     if node.op == "bundle":
         pairs = tuple(zip(node.config, args, strict=True))
         return lambda slots: {key: slots[index] for key, index in pairs}
@@ -132,10 +158,30 @@ def _bind(node, indexes):
     return apply
 
 
+def _prepare_text(steps):
+    def apply(value):
+        for step in steps:
+            value = step(value)
+        return value
+
+    transform = steps[0] if len(steps) == 1 else apply
+
+    def prepared(value):
+        try:
+            check_input(value)
+            return Outcome("ok", transform(value))
+        except Invalid as exc:
+            return Outcome("inconclusive", reason=str(exc))
+
+    return prepared
+
+
 def prepare(workflow):
     """Bind a validated pure workflow once for repeated inputs."""
     if any(node.observed for node in workflow.nodes):
         return lambda value: execute(workflow, value)
+    if len(workflow.nodes) == 1 and workflow.nodes[0].op == "string_steps":
+        return _prepare_text(tuple(TEXT_STEPS[name] for name in workflow.nodes[0].config))
     indexes = {"input": 0}
     steps = []
     for node in workflow.nodes:

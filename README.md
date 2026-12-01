@@ -11,7 +11,7 @@ Use Python 3.11 or newer. Install the wheel directly from GitHub and run the
 packaged demo. It uses synthetic data and runs offline.
 
 ```sh
-python -m pip install "https://github.com/rudycelekli/distill-anything/releases/download/v0.5.0a4/distill_anything_workflows-0.5.0a4-py3-none-any.whl"
+python -m pip install "https://github.com/rudycelekli/distill-anything/releases/download/v0.5.0a5/distill_anything_workflows-0.5.0a5-py3-none-any.whl"
 distill-workflows demo --output-dir ./distill-demo
 ```
 
@@ -21,7 +21,7 @@ candidate with the original and a direct Python implementation. With
 outputs. The interactive terminal shows a brief table,
 while pipes receive JSON. Use `--format text` or `--format json` to choose.
 Omit `--output-dir` to run without saving evidence files. The
-[GitHub prerelease](https://github.com/rudycelekli/distill-anything/releases/tag/v0.5.0a4)
+[GitHub prerelease](https://github.com/rudycelekli/distill-anything/releases/tag/v0.5.0a5)
 also provides the source distribution and SHA-256 checksums.
 
 ## Try it from a checkout
@@ -98,7 +98,7 @@ python -m examples.benchmark artifacts/reproduction
 
 - [Changelog](CHANGELOG.md)
 - [Running a workflow on a stream](docs/batch.md)
-- [Authoring a workflow](docs/workflow-authoring.md)
+- [Authoring a workflow, including nested JSON inputs](docs/workflow-authoring.md)
 - [Architecture and contracts](docs/architecture.md)
 - [Externally sampled NFC holdout and direct baseline comparison](docs/unicode-nfc-holdout.md)
 - [Public workload benchmark](docs/public-benchmark.md)
