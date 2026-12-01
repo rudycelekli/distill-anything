@@ -11,7 +11,12 @@ qualification remains inconclusive.
 | Public install | `distill-anything-workflows==0.5.0a5` is the published alpha. The core demo runs offline on Python 3.11+. | [PyPI files](https://pypi.org/project/distill-anything-workflows/0.5.0a5/#files), [GitHub prerelease](https://github.com/rudycelekli/distill-anything/releases/tag/v0.5.0a5), [publisher and file verification](../results/releases/0.5.0a5-provenance.json) |
 | Source checkout | `main` has webhook drafting from a sample, selector coverage and alias diagnostics, recipe label suites, exact regression checks, and comparison reports for workflow changes. Optional stdio MCP can prepare artifacts and replay label suites. | [Trial guide](developer-trial.md), [MCP and recipes](recipes.md), [batch comparison](batch.md#compare-two-workflow-versions) |
 | Accelerators | The opt-in Rust worker supports line-ending normalization followed by `strip`. The in-process nested webhook extension remains a research build. | [Rust worker preview](rust-accelerator.md), [webhook research](webhook-native.md) |
-| Next alpha | `0.5.0a6` is an unpublished candidate. Release verification rebuilds the wheel and source archive and runs the installed core and MCP on Linux, macOS, and Windows. | [Candidate source at `ed64097`](https://github.com/rudycelekli/distill-anything/commit/ed64097dac0a5390563ed2058667c65b831f8fee), [exact-wheel verification](https://github.com/rudycelekli/distill-anything/actions/runs/46751507837), [release procedure](releases.md) |
+| Next alpha | `0.5.0a6` is an unpublished candidate. Both distributions rebuilt byte for byte. All nine installed core and MCP checks passed on Linux, macOS, and Windows with Python 3.11, 3.14, and 3.15. | [Candidate source at `ed64097`](https://github.com/rudycelekli/distill-anything/commit/ed64097dac0a5390563ed2058667c65b831f8fee), [exact-wheel verification](https://github.com/rudycelekli/distill-anything/actions/runs/46751507837), [release procedure](releases.md) |
+
+The exact candidate file digests are:
+
+- Wheel `820270688cd9477d4ceaf42ae43cfddec032c381d4d2ad97a43913d6884fa9a5`
+- Source archive `0e5ccbd2feeea3d2316e02e40872813d988393ee03beb6663f406429f11ca99b`
 
 The most recent engine change in this snapshot passed 165 local tests and
 18 hosted jobs. The dependency audit for candidate source `7933f88` checked
