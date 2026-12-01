@@ -57,6 +57,10 @@ class BatchTest(unittest.TestCase):
             "ok_to_ok": 2, "ok_to_inconclusive": 0, "inconclusive_to_ok": 1,
             "inconclusive_to_inconclusive": 1,
         })
+        self.assertEqual(report["changed_rows_by_component"], {"status": 1, "value": 2, "reason": 2, "fallback": 1})
+        self.assertEqual(report["first_changed_line_by_component"], {"status": 2, "value": 1, "reason": 2, "fallback": 3})
+        self.assertNotIn("earlier", json.dumps(report))
+        self.assertNotIn("later", json.dumps(report))
         self.assertEqual(compare_workflows(BytesIO(), baseline.__getitem__, candidate.__getitem__)[1], 3)
 
     def test_compare_workflows_cli_verifies_pins_without_emitting_payloads(self):
@@ -92,6 +96,9 @@ class BatchTest(unittest.TestCase):
             self.assertEqual((report["rows"], report["exact_matches"], report["first_difference_line"]), (3, 2, 1))
             self.assertEqual(report["candidate_sha256"], candidate["sha256"])
             self.assertEqual(report["input_sha256"], pin)
+            self.assertEqual(report["changed_rows_by_component"], {"status": 0, "value": 1, "reason": 0, "fallback": 0})
+            self.assertEqual(report["first_changed_line_by_component"],
+                             {"status": None, "value": 1, "reason": None, "fallback": None})
 
     def test_raw_input_preserves_text_and_recovers_after_invalid_records(self):
         source = BytesIO(b'  raw "\\text"  \r\n\n\xff\n' + b"x" * 65_537 + b"\nlast\r")

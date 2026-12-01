@@ -69,7 +69,7 @@ def _bounded_result(line, outcome):
         outcome = Outcome("inconclusive", reason="batch result exceeds the JSONL output byte limit",
                           fallback=outcome.fallback)
         data = _result_bytes(line, outcome)
-    return data, outcome.status != "ok"
+    return data, outcome
 
 
 def stream_batch(source, destination, runner, *, flush=False, raw_input=False):
@@ -77,11 +77,11 @@ def stream_batch(source, destination, runner, *, flush=False, raw_input=False):
     refused = 0
     evaluate = _evaluate_raw if raw_input else _evaluate
     for number, raw in enumerate(_input_lines(source), 1):
-        data, rejected = _bounded_result(number, evaluate(raw, runner))
+        data, outcome = _bounded_result(number, evaluate(raw, runner))
         destination.write(data)
         if flush:
             destination.flush()
-        refused += rejected
+        refused += outcome.status != "ok"
     return refused
 
 
@@ -95,21 +95,32 @@ def compare_workflows(source, baseline, candidate, *, raw_input=False, expected_
         hasher = sha256()
     changed = dict.fromkeys(("ok_to_ok", "ok_to_inconclusive", "inconclusive_to_ok",
                             "inconclusive_to_inconclusive"), 0)
+    components = dict.fromkeys(("status", "value", "reason", "fallback"), 0)
+    first_by_component = dict.fromkeys(components)
     rows = matches = baseline_ok = candidate_ok = 0
     first_difference = None
     for rows, raw in enumerate(_input_lines(source, hasher=hasher), 1):
-        left, left_refused = _bounded_result(rows, evaluate(raw, baseline))
-        right, right_refused = _bounded_result(rows, evaluate(raw, candidate))
-        baseline_ok += not left_refused
-        candidate_ok += not right_refused
+        left, left_outcome = _bounded_result(rows, evaluate(raw, baseline))
+        right, right_outcome = _bounded_result(rows, evaluate(raw, candidate))
+        baseline_ok += left_outcome.status == "ok"
+        candidate_ok += right_outcome.status == "ok"
         if left == right:
             matches += 1
             continue
         if first_difference is None:
             first_difference = rows
-        before = "inconclusive" if left_refused else "ok"
-        after = "inconclusive" if right_refused else "ok"
+        before = "ok" if left_outcome.status == "ok" else "inconclusive"
+        after = "ok" if right_outcome.status == "ok" else "inconclusive"
         changed[f"{before}_to_{after}"] += 1
+        unequal = {"status": left_outcome.status != right_outcome.status,
+                   "value": encode(left_outcome.value) != encode(right_outcome.value),
+                   "reason": left_outcome.reason != right_outcome.reason,
+                   "fallback": left_outcome.fallback != right_outcome.fallback}
+        for name, differs in unequal.items():
+            if differs:
+                components[name] += 1
+                if first_by_component[name] is None:
+                    first_by_component[name] = rows
     if hasher is not None and hasher.hexdigest() != expected_input_sha256:
         raise Invalid("comparison input does not match its expected SHA-256")
     if not rows:
@@ -122,4 +133,5 @@ def compare_workflows(source, baseline, candidate, *, raw_input=False, expected_
             "status": status, "rows": rows, "exact_matches": matches,
             "baseline_ok": baseline_ok, "candidate_ok": candidate_ok,
             "first_difference_line": first_difference, "changed_rows_by_transition": changed,
+            "changed_rows_by_component": components, "first_changed_line_by_component": first_by_component,
             **({"input_sha256": expected_input_sha256} if hasher is not None else {})}, code

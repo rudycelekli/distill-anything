@@ -63,8 +63,8 @@ def stream_rust_batch(source, destination, runner, worker, *, flush=False):
                     line += 1
                     result = process.stdout.readline(MAX_DOCUMENT + 1)
                     if result == b"\n":
-                        result, rejected = _bounded_result(line, _evaluate(raw, runner))
-                        refused += rejected
+                        result, outcome = _bounded_result(line, _evaluate(raw, runner))
+                        refused += outcome.status != "ok"
                     else:
                         prefix = b'{"fallback":false,"line":%d,"reason":null,"status":"ok","value":"' % line
                         if (raw is None or len(result) > MAX_DOCUMENT

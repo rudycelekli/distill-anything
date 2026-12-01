@@ -51,8 +51,12 @@ distill-workflows compare-workflows current.json candidate.json events.jsonl \
 The command uses the same input and output limits as `run-batch`. It compares
 canonical values with their JSON types, status, reason, and fallback flag.
 The report includes counts by status transition, the first differing line,
-and both artifact hashes. It omits payloads and outputs. Without an input
-filename it reads standard input. Supply `--baseline-trace` or
+and both artifact hashes. `changed_rows_by_component` shows whether changes
+affected status, value, reason, or fallback. One row can count toward more
+than one component. `first_changed_line_by_component` points to the first
+line to inspect locally for each component and uses `null` when it never
+changed. The report omits payloads, output values, and reason text. Without
+an input filename it reads standard input. Supply `--baseline-trace` or
 `--candidate-trace` to verify an original trace commitment.
 
 To reproduce a comparison on the same file, supply its raw byte hash
@@ -65,6 +69,13 @@ Exit code 0 means every output row matched, 4 means at least one differed,
 and 3 means no rows were supplied. Check the successful outcome counts as
 well as the parity count. Equal behaviors can still share the same mistake,
 so replay independently labeled cases before accepting a release.
+
+In a 384-row local migration rehearsal using webhook payloads derived from
+GH Archive, removing legacy selectors changed 128 formerly successful rows
+to inconclusive. The report flagged changes to status, value, and reason on
+those rows and no change to fallback. Comparing the two separately generated
+`run-batch` files reproduced the counts and first changed lines. This
+rehearsal checks migration diagnostics on known inputs.
 
 ## Output and errors
 

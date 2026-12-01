@@ -67,6 +67,7 @@ def smoke(source, *, expected_version=None, basic=False):
                                     input=event, capture_output=True, check=True)
         checked_comparison = json.loads(comparison.stdout)
         assert checked_comparison["exact_matches"] == 1 and checked_comparison["input_sha256"] == input_pin
+        assert checked_comparison["changed_rows_by_component"] == dict.fromkeys(("status", "value", "reason", "fallback"), 0)
         typed = Path("installed-typed-scaffold")
         typed_spec = Path("typed-spec.json")
         subprocess.run([cli, "init-webhook", "-o", str(typed_spec)], check=True)
