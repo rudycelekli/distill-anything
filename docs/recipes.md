@@ -63,9 +63,17 @@ representative inputs. [Qualification](qualification.md)
 ### Prepare a custom webhook from an agent
 
 1. Call `get_webhook_template` to get the editable spec.
-2. Adapt its field map and label representative examples. Pass the result
-   as `spec` to `prepare_webhook`.
-3. If the report says `match`, pass its `artifact` and `artifact_sha256` to
+2. Pass a serialized webhook body as `input_text` to `inspect_webhook` to
+   discover usable typed selectors. Adapt the field map and label representative
+   examples.
+3. Call `profile_webhook` with the edited `spec` and raw `input_jsonl` to check
+   which selectors resolve across a batch. Set `alias_conflicts` to `true` to
+   count shadowed aliases with different values. Review the counts when the
+   status is `inconclusive` because some rows were blocked or the batch was empty.
+   Inspection and profiling reports omit payload values. The profiling request
+   is limited to 2,000,000 bytes across the encoded spec and JSON Lines text.
+4. Pass the edited `spec` to `prepare_webhook`.
+5. If the report says `match`, pass its `artifact` and `artifact_sha256` to
    `run_artifact`. Supply a serialized webhook body as `input_text`. The
    artifact manifest also contains the editable original workflow.
 

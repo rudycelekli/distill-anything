@@ -1,5 +1,6 @@
 """Optional stdio MCP server for in-memory operations."""
 from dataclasses import asdict
+from io import BytesIO
 from typing import Any
 
 from .catalog import catalog, try_recipe
@@ -7,6 +8,8 @@ from .codec import MAX_DOCUMENT, Invalid, decode, encode
 from .compiler import compile_plan
 from .ir import WorkflowValidationError, parse
 from .runtime import run_workflow
+from .webhook import inspect_webhook as inspect_sample
+from .webhook import profile_webhook as profile_sample
 from .webhook import scaffold_webhook, webhook_template
 
 
@@ -36,6 +39,35 @@ def main():
     def get_webhook_template() -> dict[str, Any]:
         """Return an editable spec with typed fields and labeled webhook examples."""
         return decode(webhook_template())
+
+    @server.tool(annotations=read_only)
+    def inspect_webhook(input_text: str) -> dict[str, Any]:
+        """List usable typed selectors in one JSON object without returning its values."""
+        try:
+            return {"status": "ok", **inspect_sample(input_text)}
+        except Invalid as exc:
+            return {"status": "error", "reason": str(exc)}
+
+    @server.tool(annotations=read_only)
+    def profile_webhook(spec: dict[str, Any], input_jsonl: str, alias_conflicts: bool = False) -> dict[str, Any]:
+        """Count selector coverage over raw JSON Lines supplied as UTF-8 text."""
+        try:
+            encoded_spec = encode(spec, limit=MAX_DOCUMENT)
+            remaining = MAX_DOCUMENT - len(encoded_spec)
+            if len(input_jsonl) > remaining:
+                raise Invalid("webhook profiling request exceeds the byte limit")
+            try:
+                raw = input_jsonl.encode("utf-8")
+            except UnicodeError as exc:
+                raise Invalid("webhook profiling input must be UTF-8 text") from exc
+            if len(raw) > remaining:
+                raise Invalid("webhook profiling request exceeds the byte limit")
+            report, code = profile_sample(decode(encoded_spec), BytesIO(raw), alias_conflicts=alias_conflicts)
+            return {"status": "ok" if code == 0 else "inconclusive", **report}
+        except WorkflowValidationError as exc:
+            return {"status": "error", "reason": str(exc), "pointer": exc.pointer}
+        except Invalid as exc:
+            return {"status": "error", "reason": str(exc)}
 
     @server.tool(annotations=read_only)
     def prepare_webhook(spec: dict[str, Any]) -> dict[str, Any]:

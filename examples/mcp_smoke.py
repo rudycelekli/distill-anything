@@ -1,5 +1,6 @@
 """Exercise the optional server through an actual MCP stdio session."""
 import asyncio
+import json
 import sys
 from contextlib import AsyncExitStack
 from tempfile import TemporaryDirectory
@@ -26,7 +27,7 @@ async def main():
         listed = await session.list_tools()
         assert {tool.name for tool in listed.tools} == {
             "validate_workflow", "run_artifact", "list_recipes", "prepare_recipe",
-            "get_webhook_template", "prepare_webhook",
+            "get_webhook_template", "inspect_webhook", "profile_webhook", "prepare_webhook",
         }
         response = await session.call_tool("list_recipes", {})
         assert not response.isError and "webhook-priority" in {
@@ -49,6 +50,32 @@ async def main():
         assert not response.isError
         spec = response.structuredContent
         spec["name"] = "my_pull_request"
+        spec["fields"]["draft"]["aliases"] = ["/is_draft"]
+        sample = '{"number":42,"pull_request":{"draft":false,"base":{"ref":"private_branch"}},"is_draft":true}'
+        response = await session.call_tool("inspect_webhook", {"input_text": sample})
+        assert not response.isError and response.structuredContent["status"] == "ok"
+        assert {"pointer": "/pull_request/draft", "type": "boolean"} in response.structuredContent["fields"]
+        assert "private_branch" not in json.dumps(response.structuredContent)
+        response = await session.call_tool("inspect_webhook", {"input_text": '{"number":1,"number":2}'})
+        assert not response.isError and response.structuredContent["status"] == "error"
+        response = await session.call_tool("profile_webhook", {
+            "spec": spec, "alias_conflicts": True,
+            "input_jsonl": sample + "\n" +
+            '{"number":43,"pull_request":{"base":{"ref":"private_branch"}},"is_draft":true}\n' +
+            '{"number":44,"pull_request":{"draft":null,"base":{"ref":"private_branch"}},"is_draft":true}\n',
+        })
+        profile = response.structuredContent
+        assert not response.isError and profile["status"] == "inconclusive"
+        assert (profile["ready"], profile["blocked"]) == (2, 1)
+        assert profile["fields"]["draft"]["matched_by_path"] == [1, 1]
+        assert profile["fields"]["draft"]["conflicting_by_path"] == [0, 1]
+        assert "private_branch" not in json.dumps(profile)
+        response = await session.call_tool("profile_webhook", {"spec": {**spec, "version": 0}, "input_jsonl": sample})
+        assert response.structuredContent["status"] == "error" and response.structuredContent["pointer"] == "/version"
+        response = await session.call_tool("profile_webhook", {"spec": spec, "input_jsonl": "é" * 1_000_000})
+        assert not response.isError and response.structuredContent == {
+            "status": "error", "reason": "webhook profiling request exceeds the byte limit",
+        }
         spec["examples"][0]["input"]["number"] = 101
         spec["examples"][0]["expected"]["number"] = 101
         response = await session.call_tool("prepare_webhook", {"spec": spec})
