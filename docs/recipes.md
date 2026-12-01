@@ -32,3 +32,24 @@ Recipe entries live in `distillanything/recipes.json`. Each entry has
 `status` and `value`. Include authored edge cases for unsupported inputs.
 Compare performance on representative workloads before making a speed
 claim. [Contribution guide](../CONTRIBUTING.md)
+
+## Use recipes from an agent
+
+Install the checkout with `python -m pip install '.[mcp]'`. Start the
+server as a local stdio MCP connection using the same Python interpreter.
+
+```sh
+python -m distillanything.mcp_server
+```
+
+1. Call `list_recipes` to pick a recipe.
+2. Call `prepare_recipe` with its `name`. A matching report includes the
+   compiled `artifact` and its `artifact_sha256`. A mismatch withholds the
+   artifact.
+3. Pass both fields to `run_artifact` with your `input_text`. For a nested
+   webhook, supply the serialized JSON as a string. The server verifies the
+   artifact against the expected SHA-256 and returns the structured outcome.
+
+These calls work with bundled recipes and caller-supplied in-memory data.
+Use the example checks as a starting point for an evaluation on your own
+representative inputs. [Qualification](qualification.md)

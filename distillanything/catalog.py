@@ -43,7 +43,7 @@ def _export(destination, workflow, artifact, rows, report):
         raise
 
 
-def try_recipe(name, output_dir=None):
+def try_recipe(name, output_dir=None, *, include_artifact=False):
     recipe = next((entry for entry in _recipes() if entry["name"] == name), None)
     if recipe is None:
         raise Invalid(f"unknown recipe {name!r}. Use catalog to list available recipes")
@@ -66,6 +66,8 @@ def try_recipe(name, output_dir=None):
               "checks": checks}
     if passed and output_dir is not None:
         _export(output_dir, workflow, artifact, recipe["cases"], report)
+    if passed and include_artifact:
+        report["artifact"] = artifact
     return report, 0 if passed else 4
 
 

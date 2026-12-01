@@ -27,5 +27,7 @@ The example results describe the included synthetic cases.
 5. Run immutable artifacts locally with `distill run ARTIFACT INPUT`.
    Use `distill rollback ARTIFACT INPUT` to execute the original workflow.
 
-The stdio MCP server exposes in-memory validation and replay. The CLI exposes
-capture, compile, evaluate and ledger accounting.
+The stdio MCP server exposes `list_recipes`, `prepare_recipe`,
+`validate_workflow`, and `run_artifact`. Pass the returned artifact and
+SHA-256 from a matching recipe report to `run_artifact` with your input.
+The CLI exposes capture, compile, evaluate and ledger accounting.

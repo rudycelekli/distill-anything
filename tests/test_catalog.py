@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from distillanything.catalog import catalog, try_recipe
 from distillanything.codec import Invalid, load
@@ -33,3 +34,13 @@ class CatalogTest(unittest.TestCase):
             self.assertEqual(load(path / "checks.json"), receipt)
         with self.assertRaisesRegex(Invalid, "unknown recipe"):
             try_recipe("unknown")
+
+    def test_mismatched_examples_cannot_supply_an_artifact(self):
+        from distillanything.catalog import _recipes
+
+        recipe = _recipes()[0]
+        recipe["cases"][0]["expected"]["value"] = "wrong"
+        with patch("distillanything.catalog._recipes", return_value=[recipe]):
+            report, code = try_recipe(recipe["name"], include_artifact=True)
+        self.assertEqual((report["status"], code), ("mismatch", 4))
+        self.assertNotIn("artifact", report)

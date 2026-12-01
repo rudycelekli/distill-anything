@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Discover and prepare packaged recipes over MCP and replay them with an
+  optional expected artifact SHA-256.
+
 - Add an offline catalog of workflow recipes, exact example checks, and
   editable workflow export.
 

@@ -2,6 +2,7 @@
 from dataclasses import asdict
 from typing import Any
 
+from .catalog import catalog, try_recipe
 from .codec import MAX_DOCUMENT, Invalid, encode
 from .compiler import compile_plan
 from .ir import parse
@@ -17,6 +18,20 @@ def main():
                                 idempotentHint=True, openWorldHint=False)
 
     @server.tool(annotations=read_only)
+    def list_recipes() -> dict[str, Any]:
+        """List the bundled offline workflow recipes and their example counts."""
+        return catalog()
+
+    @server.tool(annotations=read_only)
+    def prepare_recipe(name: str) -> dict[str, Any]:
+        """Check a bundled recipe's examples and return its artifact only when every example matches."""
+        try:
+            report, _ = try_recipe(name, include_artifact=True)
+            return report
+        except Invalid as exc:
+            return {"status": "error", "reason": str(exc)}
+
+    @server.tool(annotations=read_only)
     def validate_workflow(workflow: dict[str, Any]) -> dict[str, Any]:
         """Validate a supplied v1 workflow without reading or writing files."""
         try:
@@ -29,12 +44,13 @@ def main():
             return {"status": "error", "reason": str(exc)}
 
     @server.tool(annotations=read_only)
-    def run_artifact(artifact: dict[str, Any], input_text: str) -> dict[str, Any]:
-        """Execute a supplied, bounded artifact against supplied UTF-8 text."""
+    def run_artifact(artifact: dict[str, Any], input_text: str,
+                     artifact_sha256: str | None = None) -> dict[str, Any]:
+        """Execute a bounded artifact on supplied UTF-8 text with an optional expected SHA-256."""
         try:
             if len(encode(artifact)) > MAX_DOCUMENT:
                 raise Invalid("artifact exceeds byte limit")
-            candidate, baseline = compile_plan(artifact)
+            candidate, baseline = compile_plan(artifact, expected_sha256=artifact_sha256)
             return asdict(run_workflow(candidate, baseline, input_text))
         except Invalid as exc:
             return {"status": "error", "reason": str(exc)}

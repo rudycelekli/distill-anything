@@ -135,6 +135,7 @@ execution or evaluation, and `4` for rejected evaluation.
 `python -m pip install '.[mcp]'` enables the optional stdio server at
 `python -m distillanything.mcp_server`. Tools accept in-memory inputs only.
 Use the same Python interpreter for installation and server launch.
+[Discover, prepare, and run recipes over MCP](docs/recipes.md#use-recipes-from-an-agent)
 
 ## Development
 
