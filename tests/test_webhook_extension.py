@@ -10,6 +10,34 @@ from distillanything.codec import MAX_INPUT
 
 @unittest.skipUnless(importlib.util.find_spec("distill_webhook_native"), "optional PyO3 wheel is absent")
 class WebhookExtensionTest(unittest.TestCase):
+    @unittest.skipUnless(sys.platform in ("darwin", "linux"), "requires POSIX process usage counters")
+    def test_isolated_service_counts_server_resources_and_exact_outcomes(self):
+        from fractions import Fraction
+        from importlib import import_module
+
+        from distill_webhook_native import extract
+        from distillanything.compiler import compile_workflow
+        from distillanything.ir import parse
+        from distillanything.runtime import Outcome
+        from experiments.webhook_benchmark import WORKFLOW
+        from experiments.webhook_extension_holdout import _file_sha256
+        from experiments.webhook_extension_service import measure_service
+
+        success = '{"payload":{"pull_request":{"base":{"ref":"main"}}}}'
+        labels = [Outcome("ok", "main"), Outcome("inconclusive", reason="invalid JSON", fallback=True)]
+        binary_sha = _file_sha256(import_module(extract.__module__).__file__)
+        artifact = compile_workflow(parse(WORKFLOW))
+        cell = measure_service([success, "invalid"], labels, artifact, binary_sha, clients=(2,), rounds=2)["2"]
+        self.assertEqual(cell["checked_attempts_per_arm"], 4)
+        self.assertEqual(cell["accepted_outputs_per_arm"], 2)
+        for arm in cell["arms"].values():
+            resources = arm["server_resources"]
+            self.assertGreater(resources["startup"]["peak_rss_bytes"], 0)
+            self.assertGreaterEqual(resources["final"]["peak_rss_bytes"], resources["startup"]["peak_rss_bytes"])
+            self.assertGreater(resources["warm_cpu_ns"], 0)
+            self.assertEqual(Fraction(resources["warm_cpu_ns_per_accepted"]),
+                             Fraction(resources["warm_cpu_ns"], 2))
+
     def test_http_replay_preserves_output_and_refusal(self):
         from distillanything.runtime import Outcome
         from experiments.webhook_extension_http import measure_http

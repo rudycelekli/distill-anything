@@ -332,3 +332,50 @@ transport comparison without TLS, a reverse proxy, or external services.
 python -m experiments.webhook_extension_http artifacts/webhook \
   artifacts/webhook/extension-http-replay.json
 ```
+
+### Isolated HTTP server resource use
+
+The Rust extension used **34–48% less warm server CPU per accepted
+output** than the lowest-CPU direct Python control across four
+workload and client-count combinations on macOS arm64 with CPython
+3.14.4. The extension's client-observed p95 was 34–41% lower than the
+lowest direct p95. Each comparison reports the strongest measured
+direct control for that metric.
+
+| Workload | Clients | Direct / Rust request p95 | Direct / Rust server CPU per accepted output |
+| --- | ---: | ---: | ---: |
+| Authentic events | 1 | 0.332 / 0.213 ms | 182.39 / 95.31 µs |
+| Authentic events | 4 | 0.984 / 0.578 ms | 233.78 / 151.15 µs |
+| Mixed fallback and refusals | 1 | 0.327 / 0.214 ms | 180.63 / 99.72 µs |
+| Mixed fallback and refusals | 4 | 0.976 / 0.589 ms | 242.29 / 160.61 µs |
+
+Observed peak resident memory ranged from 38.0–39.6 MiB among the
+Python controls and 39.0–40.2 MiB for the extension in this run. The
+measured CPU savings give a reason to test Rust on a CPU-constrained
+service. Memory sizing still needs measurement on the deployment host.
+In a second run on the same host, the extension used 33–48% less server
+CPU per accepted output and had 37–41% lower request p95 across the
+same four combinations.
+[Confirmation run](../results/webhook/extension-service-confirmation.json)
+
+The isolated replay starts a fresh server process for each backend and
+client-count cell. All three direct Python controls and the Rust extension
+serve identical requests through the same HTTP handler. The parent rotates
+the arm order, checks every response against the same labels, and records
+request p95 as the nearest-rank percentile of per-case client-side medians
+across nine measured rounds. The server records its own user plus system CPU
+after warmup and after the measured rounds. CPU per accepted output includes
+the work done on expected refusals. Peak resident memory is the process
+high-water mark at the final snapshot, including startup and warmup.
+[Raw timings and resource counters](../results/webhook/extension-service.json)
+
+The benchmark reuses the published 256-event selection and mixed refusal
+diagnostic. It captures server CPU and peak memory, which inform sizing.
+Provisioned memory, service bills, operator labor, and traffic outside
+loopback require independent records for a
+[fully loaded comparison](cost-measurement.md).
+
+```sh
+python -m experiments.webhook_extension_service artifacts/webhook \
+  artifacts/webhook/extension-service-replay.json
+```

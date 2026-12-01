@@ -32,7 +32,7 @@ def _shard(start_gate, call, texts):
     return observed, calls
 
 
-def measure(texts, expected, controls, *, thread_counts=THREADS, rounds=ROUNDS):
+def measure(texts, expected, controls, *, thread_counts=THREADS, rounds=ROUNDS, after_warmup=None):
     """Compare identical shards and retain raw batch and per-call times."""
     names = tuple(controls)
     result = {}
@@ -57,6 +57,8 @@ def measure(texts, expected, controls, *, thread_counts=THREADS, rounds=ROUNDS):
                     if index:
                         samples[name]["batch_wall_ns"].append(elapsed)
                         samples[name]["row_wall_ns"].append([ns for _, times in observed for ns in times])
+                if index == 0 and after_warmup is not None:
+                    after_warmup()
         for arm in samples.values():
             arm["median_batch_wall_ns"] = median(arm["batch_wall_ns"])
             arm["p95_batch_wall_ns"] = _percentile95(arm["batch_wall_ns"])

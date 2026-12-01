@@ -56,35 +56,43 @@ def _handler(backend):
 
 
 @contextmanager
+def _http_client(port):
+    clients, guard = [], Lock()
+    state = local()
+
+    def post(text):
+        connection = getattr(state, "connection", None)
+        if connection is None:
+            connection = HTTPConnection("127.0.0.1", port, timeout=15)
+            with guard:
+                clients.append(connection)
+            connection.connect()
+            connection.sock.setsockopt(IPPROTO_TCP, TCP_NODELAY, 1)
+            state.connection = connection
+        connection.request("POST", "/webhook", text.encode("utf-8"),
+                           {"Content-Type": "application/json"})
+        response = connection.getresponse()
+        outcome = Outcome(**decode(response.read()))
+        if response.status != (200 if outcome.status == "ok" else 422):
+            raise ValueError("HTTP status does not match the result status")
+        return outcome
+
+    try:
+        yield post
+    finally:
+        for connection in clients:
+            connection.close()
+
+
+@contextmanager
 def _endpoint(backend):
     with ThreadingHTTPServer(("127.0.0.1", 0), _handler(backend)) as server:
         thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
         thread.start()
-        clients, guard = [], Lock()
-        state = local()
-
-        def post(text):
-            connection = getattr(state, "connection", None)
-            if connection is None:
-                connection = HTTPConnection("127.0.0.1", server.server_port, timeout=15)
-                with guard:
-                    clients.append(connection)
-                connection.connect()
-                connection.sock.setsockopt(IPPROTO_TCP, TCP_NODELAY, 1)
-                state.connection = connection
-            connection.request("POST", "/webhook", text.encode("utf-8"),
-                               {"Content-Type": "application/json"})
-            response = connection.getresponse()
-            outcome = Outcome(**decode(response.read()))
-            if response.status != (200 if outcome.status == "ok" else 422):
-                raise ValueError("HTTP status does not match the result status")
-            return outcome
-
         try:
-            yield post
+            with _http_client(server.server_port) as post:
+                yield post
         finally:
-            for connection in clients:
-                connection.close()
             server.shutdown()
             thread.join()
 
