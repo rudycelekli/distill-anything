@@ -167,3 +167,19 @@ python -m experiments.webhook_codec_followup artifacts/webhook \
 The [native webhook experiment](webhook-native.md) reports a subsequent
 research result on a fresh repository-disjoint sample, including the
 latency of Python fallback.
+
+## Raw input replay
+
+The [raw input implementation](https://github.com/rudycelekli/distill-anything/commit/4cb6baa07f7977760307735ffb8b4b3698661946)
+was checked against the existing April 7 holdout selection. Both CLI
+invocations used the same compiled `github_pr_base_branch` workflow.
+One received the original physical lines via `--input-format raw`.
+The other received the same lines encoded as individual JSON strings.
+Both exited 0, emitted byte-identical results, and matched all 512 labels.
+This is a regression replay of previously evaluated GitHub Events API
+records. It supplies conformance evidence for the input format.
+
+| Commitment | SHA-256 |
+| --- | --- |
+| Selected records and labels | `03f74d5070805f315c5545a60deee03a2809f8e1a8de8825be25a4b356335671` |
+| Complete output JSONL bytes in both modes | `16ffe8dbaa41aea6517869145d11729c58ccbc4233ebe01d24868efc83fae86c` |

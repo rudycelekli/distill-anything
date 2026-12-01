@@ -33,6 +33,10 @@ refusal records. Multiline JSON documents require one object per physical
 line before running the batch. The Rust worker and existing batch
 comparison receipts use the default `json-string` input format.
 
+The raw and default formats produced byte-identical CLI output and matched
+all 512 expected branch names on a replay of the existing GH Archive
+sample. [Sample selection and replay evidence](webhook-benchmark.md#raw-input-replay)
+
 ## Output and errors
 
 The command verifies and prepares the artifact once. Each output line contains
