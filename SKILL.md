@@ -12,6 +12,9 @@ Start with `distill catalog --format json` to find a packaged recipe.
 Use `distill try RECIPE --output-dir DIR` to check its expected outputs
 and export an editable workflow with a compiled artifact and JSONL inputs.
 The example results describe the included synthetic cases.
+For your own JSON payloads and expected records, use
+`distill scaffold-webhook SPEC --output-dir DIR` with a
+[field mapping and labeled examples](docs/workflow-authoring.md#bring-your-own-webhook).
 
 1. Define allowed inputs, mandatory invariants, unsupported cases and a
    customer-owned label set. Freeze cases and evaluator versions before

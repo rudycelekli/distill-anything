@@ -1,0 +1,97 @@
+"""Author a JSON-to-record workflow and replay caller-supplied examples."""
+import json
+
+from .catalog import export_workflow
+from .codec import MAX_DOCUMENT, Invalid, encode, fields
+from .compiler import compile_workflow, prepare_artifact
+from .evaluate import validate_suite
+from .ir import MAX_ARGUMENT_LENGTH, MAX_NODES, MAX_STEPS, STEPS, Node, Workflow, parse, pointer_tokens
+from .runtime import execute
+
+
+def _workflow(name, mapping):
+    if type(mapping) is not dict or not 1 <= len(mapping) <= MAX_NODES - 2:
+        raise Invalid("fields must map one or more output keys to selectors")
+    nodes = [Node("source", "json_object", ("input",), ())]
+    outputs = []
+    for index, (key, selector) in enumerate(sorted(mapping.items())):
+        if not 1 <= len(key) <= MAX_ARGUMENT_LENGTH:
+            raise Invalid("output key length is outside the workflow limit")
+        fields(selector, "pointer steps")
+        pointer, steps = selector["pointer"], selector["steps"]
+        if type(pointer) is not str or len(pointer) > MAX_ARGUMENT_LENGTH:
+            raise Invalid(f"invalid JSON Pointer for output key {key!r}")
+        try:
+            pointer_tokens(pointer)
+        except Invalid as exc:
+            raise Invalid(f"invalid JSON Pointer for output key {key!r}: {exc}") from exc
+        if (type(steps) is not list or len(steps) > MAX_STEPS
+                or any(type(step) is not str or step not in STEPS for step in steps)):
+            raise Invalid(f"invalid normalization steps for output key {key!r}")
+        output = f"field_{index}"
+        nodes.append(Node(output, "json_text_at", ("source",), (pointer,)))
+        if steps:
+            normalized = f"normalized_{index}"
+            nodes.append(Node(normalized, "string_steps", (output,), tuple(steps)))
+            output = normalized
+        outputs.append(output)
+    if len(nodes) + 1 > MAX_NODES:
+        raise Invalid("field mappings and normalizations exceed the workflow operation budget")
+    nodes.append(Node("result", "bundle", tuple(outputs), tuple(sorted(mapping))))
+    return parse(Workflow(name, tuple(nodes), "result", "none").document())
+
+
+def _development_suite(workflow, mapping, examples):
+    if type(examples) is not list or not 1 <= len(examples) <= 2_000:
+        raise Invalid("examples must be a list of 1 to 2000 labeled cases")
+    rows = []
+    for example in examples:
+        fields(example, "id input expected")
+        ident, payload, expected = example["id"], example["input"], example["expected"]
+        if type(payload) not in (dict, str):
+            raise Invalid("example input must be a JSON object or raw JSON text")
+        if expected is not None and (type(expected) is not dict or expected.keys() != mapping.keys()
+                                     or any(type(value) is not str for value in expected.values())):
+            raise Invalid("expected must contain the mapped output keys with text values, or be null")
+        value = payload if type(payload) is str else json.dumps(
+            payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        rows.append({"id": ident, "cluster": ident, "split": "development", "input": value,
+                     "expected": expected, "critical": False, "supported": expected is not None})
+    if not any(row["supported"] for row in rows):
+        raise Invalid("provide at least one example with a successful expected output")
+    suite = {"version": 1, "workflow": workflow.name, "cases": rows}
+    validate_suite(suite, workflow.name)
+    encode(suite, limit=MAX_DOCUMENT - 1)
+    return suite
+
+
+def scaffold_webhook(spec, output_dir=None):
+    """Compile a field mapping and check original and compiled output against each label."""
+    fields(spec, "version name fields examples")
+    if type(spec["version"]) is not int or spec["version"] != 1:
+        raise Invalid("unsupported webhook scaffold version")
+    workflow = _workflow(spec["name"], spec["fields"])
+    suite = _development_suite(workflow, spec["fields"], spec["examples"])
+    artifact = compile_workflow(workflow)
+    compiled = prepare_artifact(artifact, expected_sha256=artifact["sha256"])
+    checks = []
+    for case in suite["cases"]:
+        expected_status = "ok" if case["supported"] else "inconclusive"
+        expected_value = encode(case["expected"])
+        check = {"case": case["id"], "expected_status": expected_status}
+        for name, outcome in (("original", execute(workflow, case["input"])),
+                              ("compiled", compiled(case["input"]))):
+            matched = outcome.status == expected_status and encode(outcome.value) == expected_value
+            check[name] = {"status": outcome.status, "matched": matched}
+            if not matched and outcome.status == expected_status == "ok":
+                check[name]["different_fields"] = [
+                    key for key in sorted(spec["fields"]) if outcome.value.get(key) != case["expected"][key]
+                ]
+        checks.append(check)
+    passed = all(row["original"]["matched"] and row["compiled"]["matched"] for row in checks)
+    report = {"version": 1, "workflow": workflow.name, "status": "match" if passed else "mismatch",
+              "scope": "caller-supplied development examples", "artifact_sha256": artifact["sha256"],
+              "checks": checks}
+    if passed and output_dir is not None:
+        export_workflow(output_dir, workflow, artifact, suite["cases"], report, suite=suite)
+    return report, 0 if passed else 4

@@ -23,6 +23,7 @@ def _parser():
         ("demo", (), "run the installed offline demonstration"),
         ("catalog", (), "list packaged workflow examples"),
         ("try", ("recipe",), "compile and check an offline workflow example"),
+        ("scaffold-webhook", ("spec",), "build and check a workflow from labeled webhook examples"),
         ("schema", (), "print the v1 workflow JSON Schema"),
         ("inspect", ("workflow",), "check workflow types and preview compiler passes"),
         ("trace", ("workflow", "input"), "capture a digest-only execution trace"),
@@ -84,7 +85,7 @@ def _parser():
             command.add_argument("--repeats", type=int, default=3)
             command.add_argument("--format", choices=("auto", "json", "text"), default="auto",
                                  help="text on a terminal and JSON in pipelines by default")
-        if name == "try":
+        if name in ("try", "scaffold-webhook"):
             command.add_argument("--output-dir", help="export the workflow and check results to a new directory")
         if name in ("catalog", "try"):
             command.add_argument("--format", choices=("auto", "json", "text"), default="auto")
@@ -97,6 +98,10 @@ def _parser():
 
 
 def _dispatch(args):
+    if args.command == "scaffold-webhook":
+        from .webhook import scaffold_webhook
+
+        return scaffold_webhook(load(args.spec), args.output_dir)
     if args.command in ("catalog", "try"):
         from .catalog import catalog, try_recipe
 

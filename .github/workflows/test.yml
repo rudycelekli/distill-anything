@@ -100,6 +100,13 @@ jobs:
               }
               subprocess.run([cli, "try", "webhook-priority", "--output-dir", "installed-recipe"], check=True)
               assert json.loads(Path("installed-recipe/checks.json").read_bytes())["status"] == "match"
+              scaffold = Path("installed-scaffold")
+              spec = source / "examples/workflows/webhook-scaffold.json"
+              subprocess.run([cli, "scaffold-webhook", str(spec), "--output-dir", str(scaffold)], check=True)
+              checked = json.loads((scaffold / "checks.json").read_bytes())
+              assert checked["status"] == "match" and len(checked["checks"]) == 2
+              subprocess.run([cli, "verify", str(scaffold / "artifact.json"),
+                              "--artifact-sha256", checked["artifact_sha256"]], check=True)
       - run: python -m unittest discover -s tests -v
       - run: python -m examples.reviewer artifacts/reviewer-rehearsal
       - run: python -m examples.benchmark artifacts/ci --repeats 3

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "issue_webhook",
+  "fields": {
+    "repository": {"pointer": "/repository/full_name", "steps": []},
+    "label": {"pointer": "/issue/labels/0/name", "steps": ["strip", "lower"]}
+  },
+  "examples": [
+    {
+      "id": "labeled_issue",
+      "input": {"repository": {"full_name": "acme/widgets"}, "issue": {"labels": [{"name": "  BUG  "}]}},
+      "expected": {"repository": "acme/widgets", "label": "bug"}
+    },
+    {
+      "id": "unlabeled_issue",
+      "input": {"repository": {"full_name": "acme/widgets"}, "issue": {"labels": []}},
+      "expected": null
+    }
+  ]
+}

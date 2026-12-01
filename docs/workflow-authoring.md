@@ -74,3 +74,35 @@ distill-workflows run-batch webhook.artifact.json examples/workflows/ticket-webh
 The example input is one JSON Lines record. The batch command returns the
 same normalized value, `"high"`. Each additional line supplies another
 payload. [JSON Lines input and output](batch.md)
+
+## Bring your own webhook
+
+From a checkout, copy the [issue webhook spec](../examples/workflows/webhook-scaffold.json).
+Edit its name, field mapping, and examples, then run:
+
+```sh
+distill-workflows scaffold-webhook my-spec.json --output-dir ./my-workflow
+distill-workflows verify my-workflow/artifact.json
+distill-workflows run-batch my-workflow/artifact.json my-workflow/inputs.jsonl
+```
+
+The spec has `version: 1`, a workflow `name` in lowercase snake case,
+`fields`, and `examples`. Each field names an output key and declares a
+non-root JSON `pointer` and an ordered `steps` array. Supported steps are
+`strip`, `lower`, `nfc`, and `line_endings`. Use an empty array to preserve
+the extracted text. Every mapped field is required and must select text.
+
+Each example supplies a unique `id`, an `input` object or raw JSON text,
+and an `expected` record with one string per mapped output key. Set
+`expected` to `null` to check an inconclusive result, such as a missing
+field or malformed JSON. Include at least one successful example.
+
+All cases must match in both the original and compiled runtimes before
+export. A mismatch exits with code 4 and names the failing cases and
+differing output fields without printing payloads or values. Invalid specs
+exit with code 2. An export creates a new directory
+with `workflow.json`, `artifact.json`, `checks.json`, `inputs.jsonl`,
+and `suite.json`. The sample batch above exits with code 3 because its
+second row is an expected refusal. Keep exported inputs and labels private
+when they contain private data. Use separately controlled examples for
+holdout evaluation. Scaffold checks cover development examples only.

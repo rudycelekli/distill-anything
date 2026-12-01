@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Generate an editable JSON-to-record workflow with `scaffold-webhook`,
+  check exact caller-supplied examples, and export a replayable development suite.
+
 - Replay a matching Python/Rust comparison receipt with
   `verify-batch-receipt` to check its file identities and exact outputs.
 

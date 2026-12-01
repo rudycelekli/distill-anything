@@ -21,13 +21,15 @@ def catalog():
     ]}
 
 
-def _export(destination, workflow, artifact, rows, report):
+def export_workflow(destination, workflow, artifact, rows, report, *, suite=None):
     destination = Path(destination)
     destination.mkdir()
     created = []
     try:
-        for name, document in (("workflow.json", workflow.document()), ("artifact.json", artifact),
-                               ("checks.json", report)):
+        documents = {"workflow.json": workflow.document(), "artifact.json": artifact, "checks.json": report}
+        if suite is not None:
+            documents["suite.json"] = suite
+        for name, document in documents.items():
             path = destination / name
             write_new(path, document)
             created.append(path)
@@ -65,7 +67,7 @@ def try_recipe(name, output_dir=None, *, include_artifact=False):
               "scope": "packaged authored examples", "artifact_sha256": artifact["sha256"],
               "checks": checks}
     if passed and output_dir is not None:
-        _export(output_dir, workflow, artifact, recipe["cases"], report)
+        export_workflow(output_dir, workflow, artifact, recipe["cases"], report)
     if passed and include_artifact:
         report["artifact"] = artifact
     return report, 0 if passed else 4
