@@ -56,7 +56,7 @@ For high-volume JSONL line normalization, try the
 
 ## Benchmark results
 
-![Hosted Rust JSONL reached 3.34–5.29× Python engine throughput. A warm native webhook worker ran 2.34× as fast as the strongest direct Python control and matched all 256 cases. Direct Python had 6.1% lower p95 on an earlier Python-only webhook holdout.](docs/assets/benchmark-impact.png)
+![Hosted Rust JSONL reached 3.34–5.29× Python engine throughput. On the public webhook holdout, in-process Rust reduced warm p95 by 68% and warm CPU per accepted output by 69% on the tested host. With process startup included, direct Python led at 1 and 32 records and Rust led at 128 and 256.](docs/assets/benchmark-impact.png)
 
 [Hosted JSONL measurements](docs/rust-accelerator-results.md) ·
 [Native webhook measurements](docs/webhook-native.md) ·
