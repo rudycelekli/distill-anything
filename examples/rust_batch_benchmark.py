@@ -3,6 +3,7 @@ import argparse
 from hashlib import sha256
 from importlib.metadata import version
 import json
+from math import ceil
 from pathlib import Path
 import platform
 from statistics import median
@@ -11,9 +12,19 @@ import sys
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 
+from distillanything.batch import _bounded_result, _evaluate, _input_lines
 from distillanything.codec import encode, new_output, write_new
 from distillanything.compiler import compile_workflow
+from distillanything.runtime import Outcome, check_input
 from examples.runtime_benchmark import _text_workflow
+
+
+def _normalize(text):
+    return text.replace("\r\n", "\n").replace("\r", "\n").strip()
+
+
+def _direct_outcome(text):
+    return Outcome("ok", _normalize(text))
 
 
 def _control(source, target, mode):
@@ -22,15 +33,28 @@ def _control(source, target, mode):
 
         parse_record = orjson.loads
     else:
-        parse_record = json.loads
+        def parse_record(raw):
+            return json.loads(raw.decode("utf-8"))
     quote = json.encoder.encode_basestring_ascii
+    refused = 0
     with source.open("rb") as stream, new_output(target) as output:
-        for index, raw in enumerate(stream, 1):
-            text = parse_record(raw)
-            value = text.replace("\r\n", "\n").replace("\r", "\n").strip()
-            row = (f'{{"fallback":false,"line":{index},"reason":null,"status":"ok","value":'
-                   f'{quote(value)}}}\n')
-            output.write(row.encode("ascii"))
+        for index, raw in enumerate(_input_lines(stream), 1):
+            # Only strings can succeed. Use the shared contract for every refused shape.
+            if raw is not None and raw.lstrip(b" \t\r\n").startswith(b'"'):
+                try:
+                    text = parse_record(raw)
+                    check_input(text)
+                except ValueError:
+                    pass
+                else:
+                    row = (f'{{"fallback":false,"line":{index},"reason":null,"status":"ok","value":'
+                           f'{quote(_normalize(text))}}}\n')
+                    output.write(row.encode("ascii"))
+                    continue
+            data, outcome = _bounded_result(index, _evaluate(raw, _direct_outcome))
+            output.write(data)
+            refused += outcome.status != "ok"
+    return 3 if refused else 0
 
 
 def _fixtures(count, mixed):
@@ -102,11 +126,10 @@ def benchmark(binary, *, count=32_768, rounds=7, with_orjson=False, installed=Fa
                 outputs[name] = root / f"{name}.jsonl"
                 commands[name] = [*cli, str(artifact_path), str(source), "-o", str(outputs[name])]
             commands["rust"] += ["--rust-binary", str(binary)]
-            if not mixed:
-                for mode in ("stdlib", "orjson") if with_orjson else ("stdlib",):
-                    name = f"direct_{mode}"
-                    outputs[name] = root / f"{name}.jsonl"
-                    commands[name] = [*control, mode, str(source), str(outputs[name])]
+            for mode in ("stdlib", "orjson") if with_orjson else ("stdlib",):
+                name = f"direct_{mode}"
+                outputs[name] = root / f"{name}.jsonl"
+                commands[name] = [*control, mode, str(source), str(outputs[name])]
             samples = {name: [] for name in commands}
             order = tuple(commands)
             for round_number in range(rounds + 1):
@@ -119,7 +142,8 @@ def benchmark(binary, *, count=32_768, rounds=7, with_orjson=False, installed=Fa
                 "attempts_per_round": count, "accepted_per_round": count - refused, "refused_per_round": refused,
                 "input_bytes": len(payload), "input_sha256": sha256(payload).hexdigest(),
                 "canonical_output_sha256": sha256(expected).hexdigest(),
-                "arms": {name: {"wall_ns": durations, "median_records_per_second": count * 1e9 / median(durations)}
+                "arms": {name: {"wall_ns": durations, "p95_wall_ns": sorted(durations)[ceil(.95 * len(durations)) - 1],
+                                "median_records_per_second": count * 1e9 / median(durations)}
                          for name, durations in samples.items()},
             }
     return {
@@ -146,8 +170,7 @@ def main():
         mode, source, target = args.control
         if mode not in ("stdlib", "orjson"):
             parser.error("unknown direct control")
-        _control(Path(source), Path(target), mode)
-        return
+        return _control(Path(source), Path(target), mode)
     if not args.rust_binary or not args.output:
         parser.error("expected an output path and --rust-binary")
     if not 100 <= args.cases <= 100_000 or not 3 <= args.rounds <= 25:
@@ -159,4 +182,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

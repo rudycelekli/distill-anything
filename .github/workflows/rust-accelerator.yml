@@ -101,7 +101,7 @@ jobs:
           subprocess.run(pip + ["install", "--only-binary=:all:", "orjson==3.13.0"], check=True)
           subprocess.run([sys.executable, "-m", "examples.rust_batch_benchmark",
                           "rust-batch-benchmark.json", "--rust-binary", os.environ["DISTILL_TEST_RUST_BINARY"],
-                          "--with-orjson", "--installed"], check=True)
+                          "--rounds", "21", "--with-orjson", "--installed"], check=True)
       - name: Collect the verified preview wheel and worker
         if: matrix.python == '3.15' && github.event_name == 'push' && github.repository == 'rudycelekli/distill-anything'
         shell: python

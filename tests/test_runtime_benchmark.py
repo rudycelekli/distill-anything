@@ -1,8 +1,14 @@
 """Check benchmark coverage and report contracts without timing thresholds."""
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
+from distillanything.batch import MAX_RECORD_BYTES, stream_batch
 from distillanything.codec import Invalid
-from examples.runtime_benchmark import benchmark
+from distillanything.compiler import compile_workflow, prepare_artifact
+from examples.runtime_benchmark import _text_workflow, benchmark
+from examples.rust_batch_benchmark import _control, _fixtures
 
 
 class RuntimeBenchmarkTest(unittest.TestCase):
@@ -25,3 +31,16 @@ class RuntimeBenchmarkTest(unittest.TestCase):
             benchmark(1, 9)
         with self.assertRaises(Invalid):
             benchmark(100, 1)
+
+    def test_direct_jsonl_control_matches_python_on_mixed_and_boundary_records(self):
+        mixed, _, _ = _fixtures(300, True)
+        extra = b'\xef\xbb\xbf"bom"\n"\x00a\x00"\x00\n' + b'"' + b"a" * MAX_RECORD_BYTES + b'"\n"tail"'
+        data = mixed + extra
+        artifact = prepare_artifact(compile_workflow(_text_workflow()))
+        expected = BytesIO()
+        self.assertGreater(stream_batch(BytesIO(data), expected, artifact), 0)
+        with TemporaryDirectory() as tmp:
+            source, target = (Path(tmp) / name for name in ("input.jsonl", "output.jsonl"))
+            source.write_bytes(data)
+            self.assertEqual(_control(source, target, "stdlib"), 3)
+            self.assertEqual(target.read_bytes(), expected.getvalue())

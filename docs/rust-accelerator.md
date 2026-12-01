@@ -51,6 +51,8 @@ checking the artifact and worker protocol.
 
 Start performance comparisons with `-o`. Interactive stdout exchanges
 one row at a time to preserve streaming latency.
+For a fixed line-normalization job, include the direct `orjson` control.
+It had the lowest batch p95 in the mixed-input macOS follow-up.
 [Benchmark results and raw samples](rust-accelerator-results.md)
 
 Trying the preview on a workflow of your own? Share what worked and where

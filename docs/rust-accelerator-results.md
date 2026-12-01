@@ -38,9 +38,8 @@ order, and records seven wall-clock samples after one warmup per arm.
 Times include startup, reading from a file, and writing and publishing an
 atomic output file. The harness checks bytes and exit codes outside the
 timed interval. Each runner uses a shared OS file cache. The direct
-controls use the same output schema and file publication helper. They
-implement this transformation directly and were measured on valid inputs
-only.
+controls use the same output schema and file publication helper. In these
+original hosted results, the direct controls ran on valid inputs only.
 
 The same eligible line normalization workflow runs in all comparisons.
 The fixtures are generated and the results describe these particular
@@ -64,3 +63,38 @@ python -m examples.rust_batch_benchmark rust-batch-benchmark.json --installed --
 - [macOS arm64 raw timings](../results/runtime/rust-batch-macos-7d598df.json)
 - [Windows x64 raw timings](../results/runtime/rust-batch-windows-7d598df.json)
 - [Supplemental local macOS arm64 raw timings](../results/runtime/rust-batch-macos-local-7d598df.json)
+
+## Direct controls on mixed inputs
+
+A follow-up on macOS arm64, Python 3.15.2, and Rust 1.100.0 compared both
+engines with two direct implementations on valid and mixed inputs. The
+direct controls normalize strings themselves and use the shared decoder
+and refusal contract for rows they cannot handle on the fast path. This
+preserves the same atomic output, exit code, and ordered refusals. All four
+arms matched the independently constructed output bytes on every round,
+including 698 expected refusals per mixed batch of 32,768 rows.
+
+| Input | Python engine p95 | Rust engine p95 | Direct stdlib p95 | Direct `orjson` p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Mixed JSONL | 367.550 ms | 160.799 ms | 176.939 ms | 157.949 ms |
+| Valid JSONL | 358.305 ms | 161.555 ms | 175.108 ms | 150.588 ms |
+
+The Rust path cut mixed-batch p95 by 56% versus the Python engine. The
+direct `orjson` implementation had the lowest observed p95 on both inputs.
+Treat Rust as a way to accelerate an existing Distill workflow when the
+shape is eligible. For a fixed line-normalization job, include direct code
+in the comparison before choosing. These results cover generated fixtures
+on one host. They measure elapsed time and behavior parity, with no cost
+or independent workload conclusion.
+[Raw follow-up timings](../results/runtime/rust-batch-mixed-controls-macos-arm64.json)
+
+Replay with a fresh wheel, the [locked worker build](rust-accelerator.md),
+and `orjson==3.13.0`. The follow-up uses 21 rounds per arm after warmup.
+Its p95 is the nearest rank across full subprocess invocations, including
+startup and atomic file output.
+
+```sh
+python -m examples.rust_batch_benchmark rust-batch-mixed-controls.json \
+  --installed --with-orjson --rounds 21 \
+  --rust-binary native/line-normalization/target/release/distill-jsonl-worker
+```
