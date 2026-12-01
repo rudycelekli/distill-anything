@@ -185,3 +185,41 @@ python -m experiments.webhook_extension_holdout artifacts/webhook \
   experiments/native-webhook/target/release/distill-webhook-worker \
   artifacts/webhook/extension-holdout-replay.json
 ```
+
+### Fresh Python process replay
+
+The extension had lower process-level p95 for batches of 128 and 256
+records on the tested macOS arm64 host. Direct Python had lower observed
+p95 at sizes 1 and 32. All outputs matched. The extension binary was
+identical to the one used for the warm holdout.
+[Per-invocation results](../results/webhook/extension-cold-start.json)
+
+| Records per invocation | Lowest direct Python p95 | In-process Rust p95 |
+| ---: | ---: | ---: |
+| 1 | 92.370 ms | 97.056 ms |
+| 32 | 94.308 ms | 98.353 ms |
+| 128 | 114.429 ms | 105.737 ms |
+| 256 | 154.645 ms | 144.329 ms |
+
+Use the warm results when evaluating an already-running service. For
+single-use jobs, process overhead reduced the observed benefit to 7–8%
+at sizes 128 and 256. Measure a representative job on the deployment
+host before changing backends.
+
+This replay recovers the same 256-record selection using its published
+commitment. Each round starts a fresh Python process for each of the
+three direct controls and the Rust extension. All arms read identical
+JSONL bytes from stdin and write identical structured outcomes to stdout.
+Timing includes process launch, imports, stdin and stdout, and exit.
+The extension also verifies and prepares its existing fallback artifact
+inside the timed process. Generating that artifact and preparing the
+input bytes happen before timing.
+
+The p95 is the nearest-rank percentile across 21 complete invocations at
+each size. Execution order rotates across arms. The filesystem and OS
+can reuse caches across invocations.
+
+```sh
+python -m experiments.webhook_extension_cold artifacts/webhook \
+  artifacts/webhook/extension-cold-replay.json
+```

@@ -1,6 +1,8 @@
 """Check the installed experimental extension's result and delegation contract."""
 import importlib.util
 import json
+import subprocess
+import sys
 import unittest
 
 from distillanything.codec import MAX_INPUT
@@ -8,6 +10,27 @@ from distillanything.codec import MAX_INPUT
 
 @unittest.skipUnless(importlib.util.find_spec("distill_webhook_native"), "optional PyO3 wheel is absent")
 class WebhookExtensionTest(unittest.TestCase):
+    def test_fresh_process_comparison_verifies_outputs_and_refusals(self):
+        from distillanything.codec import encode
+        from distillanything.compiler import compile_workflow
+        from distillanything.ir import parse
+        from experiments.webhook_benchmark import WORKFLOW
+        from experiments.webhook_extension_cold import NATIVE, measure
+        from experiments.webhook_source import Case
+
+        artifact = compile_workflow(parse(WORKFLOW))
+        raw = '{"payload":{"pull_request":{"base":{"ref":"İ"}}}}'
+        cases = [Case(raw, "i\u0307", "a")]
+        result = measure(cases, artifact, sizes=(1,), rounds=1)["1"]
+        self.assertEqual(result["matched_attempts_per_arm"], 1)
+        self.assertGreater(result["arms"][NATIVE]["p95_wall_ns"], 0)
+        payload = (raw[:-1] + ',"duplicate":0,"duplicate":1}\n').encode("utf-8")
+        command = [sys.executable, "-m", "experiments.webhook_extension_cold", "--child"]
+        actual = subprocess.run(command + [NATIVE, encode(artifact).decode("ascii")],
+                                input=payload, capture_output=True, check=True)
+        self.assertEqual(json.loads(actual.stdout), {"status": "inconclusive", "value": None,
+                                                     "reason": "invalid JSON", "fallback": True})
+
     def test_extract_and_defer(self):
         from distill_webhook_native import extract
 
