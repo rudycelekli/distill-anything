@@ -12,9 +12,12 @@ OPS = {
     "json_object": ("text", "record"),
     "text_field": ("record", "text"),
     "json_text_at": ("record", "text"),
+    "json_integer_at": ("record", "integer"),
+    "json_boolean_at": ("record", "boolean"),
     "string_steps": ("text", "text"),
-    "bundle": ("text", "record"),
+    "bundle": ("scalar", "record"),
 }
+SCALAR_TYPES = frozenset({"text", "integer", "boolean"})
 STEPS = frozenset({"strip", "lower", "line_endings", "nfc"})
 ID = re.compile(r"[a-z][a-z0-9_]{0,47}\Z")
 _BAD_POINTER_ESCAPE = re.compile(r"~(?![01])")
@@ -98,8 +101,9 @@ def parse(value):
         input_type, output_type = OPS[op]
         if not args:
             raise WorkflowValidationError("operation requires an input", pointer + "/args")
+        allowed_inputs = SCALAR_TYPES if input_type == "scalar" else (input_type,)
         for i, arg in enumerate(args):
-            if known.get(arg) != input_type:
+            if known.get(arg) not in allowed_inputs:
                 raise WorkflowValidationError("operation has unresolved or incompatible input",
                                               f"{pointer}/args/{i}")
         if op == "bundle":
@@ -111,9 +115,11 @@ def parse(value):
             raise WorkflowValidationError("invalid JSON parser configuration", pointer + "/config")
         if op == "text_field" and (len(config) != 1 or not config[0]):
             raise WorkflowValidationError("text field requires one key", pointer + "/config")
-        if op == "json_text_at":
-            if len(config) not in (1, 2):
-                raise WorkflowValidationError("json_text_at requires a JSON Pointer and optional text default",
+        if op in ("json_text_at", "json_integer_at", "json_boolean_at"):
+            allowed_length = (1, 2) if op == "json_text_at" else (1,)
+            if len(config) not in allowed_length:
+                description = " and optional text default" if op == "json_text_at" else ""
+                raise WorkflowValidationError(f"{op} requires a JSON Pointer{description}",
                                               pointer + "/config")
             try:
                 pointer_tokens(config[0])

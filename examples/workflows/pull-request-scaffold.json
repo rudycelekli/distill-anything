@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "name": "pull_request_fields",
+  "fields": {
+    "base_branch": {"pointer": "/pull_request/base/ref", "steps": ["strip"]},
+    "number": {"pointer": "/number", "steps": [], "type": "integer"},
+    "draft": {"pointer": "/pull_request/draft", "steps": [], "type": "boolean"}
+  },
+  "examples": [
+    {
+      "id": "draft_pull_request",
+      "input": {"number": 42, "pull_request": {"draft": true, "base": {"ref": "main"}}},
+      "expected": {"base_branch": "main", "number": 42, "draft": true}
+    },
+    {
+      "id": "ready_pull_request",
+      "input": {"number": 43, "pull_request": {"draft": false, "base": {"ref": "stable"}}},
+      "expected": {"base_branch": "stable", "number": 43, "draft": false}
+    },
+    {
+      "id": "wrong_number_type",
+      "input": {"number": true, "pull_request": {"draft": false, "base": {"ref": "main"}}},
+      "expected": null
+    }
+  ]
+}

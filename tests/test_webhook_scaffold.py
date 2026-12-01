@@ -126,3 +126,24 @@ class WebhookScaffoldTest(unittest.TestCase):
         spec["fields"]["label"]["default"] = None
         with self.assertRaisesRegex(Invalid, "invalid text default"):
             scaffold_webhook(spec)
+
+    def test_typed_fields_preserve_values_and_refuse_coercion(self):
+        spec = load(SPEC.with_name("pull-request-scaffold.json"))
+        with TemporaryDirectory() as temp:
+            target = Path(temp) / "typed"
+            report, code = scaffold_webhook(spec, target)
+            self.assertEqual((report["status"], code), ("match", 0))
+            artifact = load(target / "artifact.json")
+            runner = prepare_artifact(artifact, expected_sha256=report["artifact_sha256"])
+            self.assertEqual(runner('{"number":42,"pull_request":{"draft":false,"base":{"ref":"main"}}}').value,
+                             {"base_branch": "main", "number": 42, "draft": False})
+            for number, draft in (("true", "false"), ("42.0", "false"), ('"42"', "false"), ("42", "0"), ("42", "null")):
+                payload = '{"number":%s,"pull_request":{"draft":%s,"base":{"ref":"main"}}}' % (number, draft)
+                with self.subTest(payload=payload):
+                    self.assertEqual(runner(payload).status, "inconclusive")
+        spec["examples"][0]["expected"]["number"] = True
+        with self.assertRaisesRegex(Invalid, "declared types"):
+            scaffold_webhook(spec)
+        spec["fields"]["draft"]["steps"] = ["strip"]
+        with self.assertRaisesRegex(Invalid, "require a text selector"):
+            scaffold_webhook(spec)

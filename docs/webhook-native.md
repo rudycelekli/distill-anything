@@ -173,9 +173,10 @@ Python and extension imports happen before timing. The data consists of
 public Events API records with independently derived labels. Private
 operator acceptance and measured costs are open.
 
-Download the new archive alongside the four older archives. Build and
-install the extension wheel as described above, then use that Python
-environment for this replay.
+To rerun the frozen benchmark, use the protocol freeze commit linked
+above. Its source commitments cover the runner and Python engine. Download
+the new archive alongside the four older archives, then build and install
+the extension wheel from that revision and use that Python environment.
 
 ```sh
 curl -fSL https://data.gharchive.org/2025-07-07-14.json.gz -o artifacts/webhook/2025-07-07-14.json.gz

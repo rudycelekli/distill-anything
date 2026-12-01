@@ -2,6 +2,9 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Preserve selected JSON integers and booleans alongside text in
+  generated webhook workflows.
+
 - Suppress public holdout cohorts with fewer than ten distinct clusters
   and keep the overall evaluation verdict in the private report.
 

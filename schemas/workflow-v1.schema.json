@@ -70,6 +70,8 @@
             "json_object",
             "text_field",
             "json_text_at",
+            "json_integer_at",
+            "json_boolean_at",
             "string_steps",
             "bundle"
           ]
@@ -163,6 +165,58 @@
                     "pattern": "^/(?:[^~]|~[01])*(?![\\s\\S])"
                   }
                 ]
+              },
+              "args": {
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "json_integer_at"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "config": {
+                "minItems": 1,
+                "maxItems": 1,
+                "items": {
+                  "pattern": "^/(?:[^~]|~[01])*(?![\\s\\S])"
+                }
+              },
+              "args": {
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "json_boolean_at"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "config": {
+                "minItems": 1,
+                "maxItems": 1,
+                "items": {
+                  "pattern": "^/(?:[^~]|~[01])*(?![\\s\\S])"
+                }
               },
               "args": {
                 "maxItems": 1

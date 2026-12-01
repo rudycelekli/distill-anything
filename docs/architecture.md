@@ -31,8 +31,10 @@ flowchart LR
 | `json_object` | text → record | Empty. Requires an object, unique keys, finite numbers, and JSON depth ≤64. |
 | `text_field` | record → text | One required field name. Empty string values are legal. |
 | `json_text_at` | record → text | One non-root JSON Pointer through objects and arrays, followed by an optional text default for absent keys or out-of-range indices. Present non-text values and invalid traversal are inconclusive. |
+| `json_integer_at` | record → integer | One non-root JSON Pointer. Requires a JSON integer, with no coercion. |
+| `json_boolean_at` | record → boolean | One non-root JSON Pointer. Requires a JSON boolean, with no coercion. |
 | `string_steps` | text → text | 1–16 ordered steps. Strip Unicode whitespace, lowercase, normalize Unicode NFC, or convert CRLF and CR to LF. |
-| `bundle` | text values → record | One distinct key per ordered input. |
+| `bundle` | scalar values → record | One distinct key per ordered text, integer, or boolean input. |
 
 Each node has `id`, `op`, `args`, `config`, and `observed`. The external
 input is referenced as `input`. Each reference must point backward and have

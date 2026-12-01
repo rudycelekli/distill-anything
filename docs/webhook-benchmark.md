@@ -200,3 +200,18 @@ budget with a pull-request object and a labels array that was absent,
 empty, or began with a text label name. This is a public conformance
 sample from an archive used in earlier experiments.
 [Archive retrieval](webhook-native.md)
+
+## Typed field conformance
+
+The [typed pull-request example](../examples/workflows/pull-request-scaffold.json)
+matched a direct Python check on 256 public events. Each output retained
+the integer pull-request number, the boolean draft status, and the text
+base branch. Eleven matched events were drafts.
+
+The replay used the first 256 eligible `PullRequestEvent` records in
+`2025-07-07-14.json.gz` in archive order. Each input contained the
+event's payload number and pull-request object. Eligible records and
+constructed inputs fit the byte budget and had the required field types.
+The archive checksum appears in the earlier
+[extension holdout report](../results/webhook/extension-holdout.json).
+This is a conformance check on a previously used public archive.

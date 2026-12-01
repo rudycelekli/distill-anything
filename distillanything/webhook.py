@@ -9,6 +9,10 @@ from .ir import MAX_ARGUMENT_LENGTH, MAX_NODES, MAX_STEPS, STEPS, Node, Workflow
 from .runtime import execute
 
 
+_FIELD_TYPES = {"text": ("json_text_at", str), "integer": ("json_integer_at", int),
+                "boolean": ("json_boolean_at", bool)}
+
+
 def _workflow(name, mapping):
     if type(mapping) is not dict or not 1 <= len(mapping) <= MAX_NODES - 2:
         raise Invalid("fields must map one or more output keys to selectors")
@@ -17,9 +21,14 @@ def _workflow(name, mapping):
     for index, (key, selector) in enumerate(sorted(mapping.items())):
         if not 1 <= len(key) <= MAX_ARGUMENT_LENGTH:
             raise Invalid("output key length is outside the workflow limit")
-        has_default = type(selector) is dict and "default" in selector
-        fields(selector, "pointer steps default" if has_default else "pointer steps")
+        optional = [option for option in ("type", "default") if type(selector) is dict and option in selector]
+        fields(selector, " ".join(("pointer", "steps", *optional)))
         pointer, steps = selector["pointer"], selector["steps"]
+        kind = selector.get("type", "text")
+        if type(kind) is not str or kind not in _FIELD_TYPES:
+            raise Invalid(f"unsupported selector type for output key {key!r}")
+        op, _ = _FIELD_TYPES[kind]
+        has_default = "default" in selector
         default = selector.get("default")
         if has_default and (type(default) is not str or len(default) > MAX_ARGUMENT_LENGTH):
             raise Invalid(f"invalid text default for output key {key!r}")
@@ -32,9 +41,11 @@ def _workflow(name, mapping):
         if (type(steps) is not list or len(steps) > MAX_STEPS
                 or any(type(step) is not str or step not in STEPS for step in steps)):
             raise Invalid(f"invalid normalization steps for output key {key!r}")
+        if kind != "text" and (steps or has_default):
+            raise Invalid(f"normalization and defaults require a text selector for output key {key!r}")
         output = f"field_{index}"
         config = (pointer, default) if has_default else (pointer,)
-        nodes.append(Node(output, "json_text_at", ("source",), config))
+        nodes.append(Node(output, op, ("source",), config))
         if steps:
             normalized = f"normalized_{index}"
             nodes.append(Node(normalized, "string_steps", (output,), tuple(steps)))
@@ -50,14 +61,15 @@ def _development_suite(workflow, mapping, examples):
     if type(examples) is not list or not 1 <= len(examples) <= 2_000:
         raise Invalid("examples must be a list of 1 to 2000 labeled cases")
     rows = []
+    types = {key: _FIELD_TYPES[selector.get("type", "text")][1] for key, selector in mapping.items()}
     for example in examples:
         fields(example, "id input expected")
         ident, payload, expected = example["id"], example["input"], example["expected"]
         if type(payload) not in (dict, str):
             raise Invalid("example input must be a JSON object or raw JSON text")
         if expected is not None and (type(expected) is not dict or expected.keys() != mapping.keys()
-                                     or any(type(value) is not str for value in expected.values())):
-            raise Invalid("expected must contain the mapped output keys with text values, or be null")
+                                     or any(type(value) is not types[key] for key, value in expected.items())):
+            raise Invalid("expected must contain the mapped output keys with their declared types, or be null")
         value = payload if type(payload) is str else json.dumps(
             payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         rows.append({"id": ident, "cluster": ident, "split": "development", "input": value,
@@ -90,7 +102,8 @@ def scaffold_webhook(spec, output_dir=None):
             check[name] = {"status": outcome.status, "matched": matched}
             if not matched and outcome.status == expected_status == "ok":
                 check[name]["different_fields"] = [
-                    key for key in sorted(spec["fields"]) if outcome.value.get(key) != case["expected"][key]
+                    key for key in sorted(spec["fields"])
+                    if encode(outcome.value.get(key)) != encode(case["expected"][key])
                 ]
         checks.append(check)
     passed = all(row["original"]["matched"] and row["compiled"]["matched"] for row in checks)

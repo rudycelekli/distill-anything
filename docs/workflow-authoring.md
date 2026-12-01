@@ -99,8 +99,14 @@ normalization steps apply to extracted text and defaults. Present nulls,
 non-text values, and traversal through a scalar still produce an
 inconclusive result.
 
+Add `"type": "integer"` or `"type": "boolean"` to preserve those JSON
+types. Use `"steps": []` for these selectors. A boolean is distinct from
+an integer, and an integer is distinct from a string or a decimal value.
+Integer and boolean fields require the specified value to be present.
+[Typed pull-request example](../examples/workflows/pull-request-scaffold.json)
+
 Each example supplies a unique `id`, an `input` object or raw JSON text,
-and an `expected` record with one string per mapped output key. Set
+and an `expected` record with the declared type for every output key. Set
 `expected` to `null` to check an inconclusive result, such as a missing
 field or malformed JSON. Include at least one successful example.
 

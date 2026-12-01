@@ -16,6 +16,8 @@ TEXT_STEPS = {
 }
 
 _ARRAY_INDEX = re.compile(r"(?:0|[1-9][0-9]*)\Z")
+_POINTER_TYPES = {"json_text_at": str, "json_integer_at": int, "json_boolean_at": bool}
+_TYPE_NAMES = {str: "text", int: "integer", bool: "boolean"}
 
 @dataclass(frozen=True)
 class Outcome:
@@ -51,7 +53,7 @@ def _text_field(record, name):
     return value
 
 
-def _json_pointer_text(value, tokens, default=None):
+def _json_pointer_value(value, tokens, default=None, *, expected_type=str):
     for token in tokens:
         if type(value) is dict:
             if token in value:
@@ -67,8 +69,8 @@ def _json_pointer_text(value, tokens, default=None):
         if default is not None:
             return default
         raise Invalid("JSON Pointer does not resolve")
-    if type(value) is not str:
-        raise Invalid("JSON Pointer must resolve to text")
+    if type(value) is not expected_type:
+        raise Invalid(f"JSON Pointer must resolve to {_TYPE_NAMES[expected_type]}")
     return value
 
 
@@ -78,8 +80,9 @@ def _operate(node, values):
         return _json_object(value)
     if node.op == "text_field":
         return _text_field(value, node.config[0])
-    if node.op == "json_text_at":
-        return _json_pointer_text(value, pointer_tokens(node.config[0]), *node.config[1:])
+    if node.op in _POINTER_TYPES:
+        return _json_pointer_value(value, pointer_tokens(node.config[0]), *node.config[1:],
+                                   expected_type=_POINTER_TYPES[node.op])
     if node.op == "bundle":
         return {key: values[arg] for key, arg in zip(node.config, node.args, strict=True)}
     for step in node.config:
@@ -146,10 +149,11 @@ def _bind(node, indexes):
     if node.op == "text_field":
         key = node.config[0]
         return lambda slots: _text_field(slots[position], key)
-    if node.op == "json_text_at":
+    if node.op in _POINTER_TYPES:
         tokens = pointer_tokens(node.config[0])
         default = node.config[1] if len(node.config) == 2 else None
-        return lambda slots: _json_pointer_text(slots[position], tokens, default)
+        expected_type = _POINTER_TYPES[node.op]
+        return lambda slots: _json_pointer_value(slots[position], tokens, default, expected_type=expected_type)
     if node.op == "bundle":
         pairs = tuple(zip(node.config, args, strict=True))
         return lambda slots: {key: slots[index] for key, index in pairs}

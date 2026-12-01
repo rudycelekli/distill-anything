@@ -119,6 +119,16 @@ jobs:
               replay = subprocess.run([cli, "run-batch", str(scaffold / "artifact.json"), "--input-format", "raw"],
                                       input=event, capture_output=True, check=True)
               assert json.loads(replay.stdout)["value"] == {"repository": "acme/widgets", "label": "unlabeled"}
+              typed = Path("installed-typed-scaffold")
+              typed_spec = source / "examples/workflows/pull-request-scaffold.json"
+              subprocess.run([cli, "scaffold-webhook", str(typed_spec), "--output-dir", str(typed), "--summary"],
+                             check=True)
+              typed_example = b'{"number":42,"pull_request":{"draft":false,"base":{"ref":"main"}}}\n'
+              replay = subprocess.run([cli, "run-batch", str(typed / "artifact.json"), "--input-format", "raw"],
+                                      input=typed_example, capture_output=True, check=True)
+              output = json.loads(replay.stdout)["value"]
+              assert type(output["number"]) is int and output["number"] == 42
+              assert output["draft"] is False and output["base_branch"] == "main"
       - run: python -m unittest discover -s tests -v
       - run: python -m examples.reviewer artifacts/reviewer-rehearsal
       - run: python -m examples.benchmark artifacts/ci --repeats 3
