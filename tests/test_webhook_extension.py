@@ -10,6 +10,21 @@ from distillanything.codec import MAX_INPUT
 
 @unittest.skipUnless(importlib.util.find_spec("distill_webhook_native"), "optional PyO3 wheel is absent")
 class WebhookExtensionTest(unittest.TestCase):
+    def test_multi_caller_replay_checks_every_shard(self):
+        from distillanything.runtime import Outcome
+        from experiments.webhook_extension_threads import measure
+
+        values = ["a", "b", "c", "d"]
+        expected = [Outcome("ok", value) for value in values]
+        result = measure(values, expected, {"control": lambda text: Outcome("ok", text)},
+                         thread_counts=(1, 2, 4), rounds=2)
+        for measurements in result.values():
+            self.assertEqual(measurements["checked_attempts_per_arm"], 8)
+            self.assertEqual([len(row) for row in measurements["arms"]["control"]["row_wall_ns"]], [4, 4])
+        with self.assertRaisesRegex(ValueError, "disagrees with labels"):
+            measure(values, expected, {"bad": lambda text: Outcome("ok", "wrong")},
+                    thread_counts=(2,), rounds=1)
+
     def test_cpu_accounting_keeps_refusals_in_numerator(self):
         from fractions import Fraction
 

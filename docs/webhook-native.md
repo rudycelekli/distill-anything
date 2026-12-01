@@ -261,3 +261,41 @@ This measures CPU consumption inside an already-running process.
 Setup, imports, external verification, billing, and labor are outside
 the timed work. Use actual billed quantities and approved rates for a
 [fully loaded cost decision](cost-measurement.md).
+
+### Multiple callers in one process
+
+On macOS arm64 with GIL-enabled CPython 3.14.4, the extension had a lower median
+batch time and lower per-call p95 than every direct Python control at
+all four caller counts, in both workload mixes. Adding threads did not
+consistently improve throughput. The lowest extension median was at
+two callers on authentic events and one caller on the mixed sample.
+[Raw timing and parity results](../results/webhook/extension-threads.json)
+
+| Callers | Best direct batch median | Rust batch median | Best direct per-call p95 | Rust per-call p95 |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 43.339 ms | 12.699 ms | 242.166 µs | 77.125 µs |
+| 2 | 33.274 ms | 11.316 ms | 207.833 µs | 68.750 µs |
+| 4 | 35.549 ms | 11.430 ms | 204.041 µs | 68.625 µs |
+| 8 | 40.295 ms | 13.694 ms | 238.459 µs | 85.875 µs |
+
+The table shows authentic events. At eight callers on the mixed sample,
+the extension also had lower p95 than direct Python, at 90.250 µs versus
+249.792 µs. Use these measurements to choose what to benchmark first on
+a target host. Service limits and network-level latency remain open.
+
+The thread-pool replay uses the same 256 labeled public events and the
+same mixed fallback and refusal cases as the CPU replay. Each round
+starts 1, 2, 4, or 8 shards together in a warm Python thread pool. The
+direct Python controls and the in-process Rust extension receive
+identical shards. Every response is checked against its expected outcome.
+
+The batch clock includes submitting all shards and collecting their results.
+Per-call p95 is the nearest-rank percentile of per-case medians and starts
+when each call begins. It excludes time waiting behind earlier inputs in
+the shard. Fifteen measured rounds follow a warmup at each caller count.
+This replay covers a single process and excludes HTTP transport.
+
+```sh
+python -m experiments.webhook_extension_threads artifacts/webhook \
+  artifacts/webhook/extension-thread-replay.json
+```
