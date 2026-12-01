@@ -24,6 +24,7 @@ REQUIRED_SOURCE_FILES = {
     "native/line-normalization/src/main.rs",
     "results/webhook/extension-holdout.json",
     "schemas/workflow-v1.schema.json",
+    "schemas/webhook-scaffold-v1.schema.json",
     "scripts/verify_release_assets.py",
 }
 

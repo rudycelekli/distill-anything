@@ -52,6 +52,8 @@ def _parser():
             command.add_argument(arg, help="recipe name from catalog" if arg == "recipe" else "path to a JSON document")
         command.add_argument("-o", "--output", help="publish to a new JSONL file" if name == "run-batch"
                              else "publish to a new JSON file")
+        if name == "schema":
+            command.add_argument("--webhook", action="store_true", help="export the webhook scaffold JSON Schema")
         if name in ("compile", "evaluate", "verify", "inspect", "check-suite"):
             command.add_argument("--trace", help="path to matching trace JSON")
         if name in ("run", "rollback", "verify", "run-batch", "check-suite"):
@@ -134,9 +136,9 @@ def _dispatch(args):
         return verify_batch_receipt(args.receipt, args.artifact, args.input, args.rust_binary, trace=args.trace,
                                     receipt_sha256=args.receipt_sha256, timeout=args.timeout)
     if args.command == "schema":
-        from .schema import workflow_schema
+        from .schema import webhook_schema, workflow_schema
 
-        return workflow_schema(), 0
+        return (webhook_schema() if args.webhook else workflow_schema()), 0
     if args.command == "inspect":
         return inspect_workflow(parse(load(args.workflow)), load(args.trace) if args.trace else None), 0
     if args.command == "demo":

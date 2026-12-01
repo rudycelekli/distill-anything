@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Distill Anything Webhook Scaffold v1",
+  "description": "Shape checks for scaffold-webhook. The CLI also checks labels and the compiled workflow.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "name",
+    "fields",
+    "examples"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,47}(?![\\s\\S])"
+    },
+    "fields": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 62,
+      "propertyNames": {
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/selector"
+      }
+    },
+    "examples": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/example"
+      },
+      "contains": {
+        "required": [
+          "expected"
+        ],
+        "properties": {
+          "expected": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "selector": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pointer",
+        "steps"
+      ],
+      "properties": {
+        "pointer": {
+          "type": "string",
+          "pattern": "^/(?:[^~]|~[01])*(?![\\s\\S])",
+          "maxLength": 128
+        },
+        "steps": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "enum": [
+              "line_endings",
+              "lower",
+              "nfc",
+              "strip"
+            ]
+          }
+        },
+        "type": {
+          "enum": [
+            "text",
+            "integer",
+            "boolean"
+          ],
+          "default": "text"
+        },
+        "default": {
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "if": {
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "not": {
+              "const": "text"
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "steps": {
+            "maxItems": 0
+          }
+        },
+        "not": {
+          "required": [
+            "default"
+          ]
+        }
+      }
+    },
+    "example": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "input",
+        "expected"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96
+        },
+        "input": {
+          "type": [
+            "object",
+            "string"
+          ]
+        },
+        "expected": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer",
+              "boolean"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

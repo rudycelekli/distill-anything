@@ -2,6 +2,9 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Export a webhook scaffold JSON Schema for editor completion and
+  structural validation with `schema --webhook`.
+
 - Validate standalone contributor recipes with `check-recipe` before
   adding them to the packaged catalog.
 

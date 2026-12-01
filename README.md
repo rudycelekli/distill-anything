@@ -112,7 +112,7 @@ can pin and run an approved direct reference from the CLI.
 
 | Command | Purpose |
 | --- | --- |
-| `schema` | Export the v1 JSON Schema for editors |
+| `schema [--webhook]` | Export an editor schema for a workflow or webhook spec |
 | `inspect WORKFLOW [--trace TRACE]` | Check graph types and preview compiler passes |
 | `demo [--output-dir DIR]` | Run the packaged offline demonstration |
 | `catalog` | List packaged workflow recipes |

@@ -12,6 +12,7 @@ from .runtime import execute
 
 _FIELD_TYPES = {"text": ("json_text_at", str), "integer": ("json_integer_at", int),
                 "boolean": ("json_boolean_at", bool)}
+MAX_WEBHOOK_EXAMPLES = 2_000
 
 
 def webhook_template():
@@ -64,7 +65,7 @@ def _workflow(name, mapping):
 
 
 def _development_suite(workflow, mapping, examples):
-    if type(examples) is not list or not 1 <= len(examples) <= 2_000:
+    if type(examples) is not list or not 1 <= len(examples) <= MAX_WEBHOOK_EXAMPLES:
         raise Invalid("examples must be a list of 1 to 2000 labeled cases")
     rows = []
     types = {key: _FIELD_TYPES[selector.get("type", "text")][1] for key, selector in mapping.items()}

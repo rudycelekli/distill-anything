@@ -11,7 +11,7 @@ from distillanything.codec import load, write_new
 from distillanything.compiler import compile_workflow, inspect_workflow
 from distillanything.ir import OPS, STEPS, WorkflowValidationError, parse
 from distillanything.runtime import capture
-from distillanything.schema import workflow_schema
+from distillanything.schema import webhook_schema, workflow_schema
 from examples.benchmark import workflow
 
 
@@ -69,6 +69,15 @@ class InspectionTest(unittest.TestCase):
         self.assertEqual(set(constraints["string_steps"]["items"]["enum"]), STEPS)
         run = subprocess.run([sys.executable, "-m", "distillanything", "schema"], check=True,
                              capture_output=True)
+        self.assertEqual(json.loads(run.stdout), schema)
+
+    def test_webhook_schema_exports_from_the_cli(self):
+        path = Path(__file__).resolve().parents[1] / "schemas" / "webhook-scaffold-v1.schema.json"
+        schema = webhook_schema()
+        self.assertEqual(load(path), schema)
+        self.assertEqual(schema["$defs"]["selector"]["properties"]["steps"]["items"]["enum"], sorted(STEPS))
+        run = subprocess.run([sys.executable, "-m", "distillanything", "schema", "--webhook"],
+                             capture_output=True, check=True)
         self.assertEqual(json.loads(run.stdout), schema)
 
     def test_example_can_be_inspected_and_traced(self):

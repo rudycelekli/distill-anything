@@ -88,6 +88,13 @@ distill-workflows verify my-workflow/artifact.json
 distill-workflows run-batch my-workflow/artifact.json my-workflow/inputs.jsonl
 ```
 
+For editor completion and shape checks, save the
+[webhook scaffold schema](../schemas/webhook-scaffold-v1.schema.json)
+with `distill-workflows schema --webhook -o webhook-schema.json` and
+associate it with your spec filename in your editor. The CLI additionally
+checks unique example IDs, matching output keys and types, UTF-8 byte
+budgets, and the compiled operation budget.
+
 The spec has `version: 1`, a workflow `name` in lowercase snake case,
 `fields`, and `examples`. Each field names an output key and declares a
 non-root JSON `pointer` and an ordered `steps` array. Supported steps are

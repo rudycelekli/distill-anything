@@ -127,6 +127,8 @@ jobs:
               typed = Path("installed-typed-scaffold")
               typed_spec = Path("typed-spec.json")
               subprocess.run([cli, "init-webhook", "-o", str(typed_spec)], check=True)
+              editor_schema = json.loads(subprocess.check_output([cli, "schema", "--webhook"]))
+              assert editor_schema == json.loads((source / "schemas/webhook-scaffold-v1.schema.json").read_bytes())
               subprocess.run([cli, "scaffold-webhook", str(typed_spec), "--output-dir", str(typed), "--summary"],
                              check=True)
               typed_example = b'{"number":42,"pull_request":{"draft":false,"base":{"ref":"main"}}}\n'
