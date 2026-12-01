@@ -13,7 +13,7 @@ keeps the project title Distill Anything and provides `distill-workflows` as
 the install command's companion CLI.
 
 The current checkout prepares `0.5.0a6`. It includes offline recipes,
-webhook scaffolding with optional text defaults, raw JSONL input, saved
+an installed webhook template, typed scaffolding with optional text defaults, raw JSONL input, saved
 suite checks, and cost observation templates. The installation commands
 for the published `0.5.0a5` are below. [Changelog](../CHANGELOG.md)
 

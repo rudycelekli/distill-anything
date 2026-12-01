@@ -120,7 +120,8 @@ jobs:
                                       input=event, capture_output=True, check=True)
               assert json.loads(replay.stdout)["value"] == {"repository": "acme/widgets", "label": "unlabeled"}
               typed = Path("installed-typed-scaffold")
-              typed_spec = source / "examples/workflows/pull-request-scaffold.json"
+              typed_spec = Path("typed-spec.json")
+              subprocess.run([cli, "init-webhook", "-o", str(typed_spec)], check=True)
               subprocess.run([cli, "scaffold-webhook", str(typed_spec), "--output-dir", str(typed), "--summary"],
                              check=True)
               typed_example = b'{"number":42,"pull_request":{"draft":false,"base":{"ref":"main"}}}\n'

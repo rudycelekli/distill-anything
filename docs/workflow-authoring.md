@@ -79,7 +79,7 @@ payload. [JSON Lines input and output](batch.md)
 
 ## Bring your own webhook
 
-From a checkout, copy the [issue webhook spec](../examples/workflows/webhook-scaffold.json).
+Export an editable spec with `distill-workflows init-webhook -o my-spec.json`.
 Edit its name, field mapping, and examples, then run:
 
 ```sh
@@ -103,7 +103,7 @@ Add `"type": "integer"` or `"type": "boolean"` to preserve those JSON
 types. Use `"steps": []` for these selectors. A boolean is distinct from
 an integer, and an integer is distinct from a string or a decimal value.
 Integer and boolean fields require the specified value to be present.
-[Typed pull-request example](../examples/workflows/pull-request-scaffold.json)
+[Typed pull-request template](../distillanything/webhook-template.json)
 
 Each example supplies a unique `id`, an `input` object or raw JSON text,
 and an `expected` record with the declared type for every output key. Set

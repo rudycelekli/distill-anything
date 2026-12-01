@@ -5,7 +5,7 @@ from contextlib import nullcontext
 from dataclasses import asdict
 from pathlib import Path
 
-from .codec import MAX_REPORT, Invalid, digest, encode, fields, load, new_output, write_new
+from .codec import MAX_REPORT, Invalid, digest, encode, fields, load, new_output, write_new, write_new_bytes
 from .compiler import PASSES, compile_plan, compile_workflow, inspect_workflow, prepare_plan
 from .drift import compare_windows
 from .economics import sensitivity, summarize
@@ -23,6 +23,7 @@ def _parser():
         ("demo", (), "run the installed offline demonstration"),
         ("catalog", (), "list packaged workflow examples"),
         ("try", ("recipe",), "compile and check an offline workflow example"),
+        ("init-webhook", (), "export an editable webhook specification"),
         ("scaffold-webhook", ("spec",), "build and check a workflow from labeled webhook examples"),
         ("schema", (), "print the v1 workflow JSON Schema"),
         ("inspect", ("workflow",), "check workflow types and preview compiler passes"),
@@ -234,6 +235,15 @@ def main(argv=None):
     try:
         if args.command == "run-batch":
             return _run_batch(args)
+        if args.command == "init-webhook":
+            from importlib.resources import files
+
+            template = files("distillanything").joinpath("webhook-template.json").read_bytes()
+            if args.output:
+                write_new_bytes(args.output, template)
+            else:
+                sys.stdout.buffer.write(template)
+            return 0
         result, code = _dispatch(args)
         if args.output:
             write_new(args.output, result)

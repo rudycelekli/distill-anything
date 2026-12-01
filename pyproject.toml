@@ -30,7 +30,7 @@ distill-workflows = "distillanything.cli:main"
 include = ["distillanything*"]
 
 [tool.setuptools.package-data]
-distillanything = ["recipes.json"]
+distillanything = ["recipes.json", "webhook-template.json"]
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.26,<2"]

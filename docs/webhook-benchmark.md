@@ -203,7 +203,7 @@ sample from an archive used in earlier experiments.
 
 ## Typed field conformance
 
-The [typed pull-request example](../examples/workflows/pull-request-scaffold.json)
+The [typed pull-request template](../distillanything/webhook-template.json)
 matched a direct Python check on 256 public events. Each output retained
 the integer pull-request number, the boolean draft status, and the text
 base branch. Eleven matched events were drafts.

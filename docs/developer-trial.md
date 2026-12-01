@@ -7,30 +7,26 @@ setup through the first passing check on your own examples.
 
 ## Set up
 
-Start a timer, then clone the repository and create a Python 3.11+
-environment. The trial uses the GitHub checkout for the scaffold and
-summary commands.
+Start a timer, then create a Python 3.11+ environment in an empty working
+folder. The trial currently installs from GitHub and uses Git to resolve
+the checkout revision.
 
 ```sh
-git clone https://github.com/rudycelekli/distill-anything.git
-cd distill-anything
-git rev-parse HEAD
 python -m venv .venv
 ```
 
 Activate the environment with `source .venv/bin/activate` on macOS or Linux,
-or `.\.venv\Scripts\Activate.ps1` in PowerShell. Then install and check the
-packaged examples.
+or `.\.venv\Scripts\Activate.ps1` in PowerShell. Then install and export
+the example.
 
 ```sh
-python -m pip install .
-distill-workflows try webhook-priority --format text
+python -m pip install --report trial-install.json "git+https://github.com/rudycelekli/distill-anything.git@main"
+distill-workflows init-webhook -o my-spec.json
 ```
 
 ## Check your workflow
 
-1. Copy [the webhook spec](../examples/workflows/webhook-scaffold.json) to
-   a file called `my-spec.json`. Change the field mappings and example
+1. Open `my-spec.json`. Change the field mappings and example
    inputs. Label at least one successful input and one refusal. Set the
    expected value to `null` for a refusal, such as a required field with
    the wrong type. Keep the spec and generated workflow in a private
@@ -53,8 +49,9 @@ distill-workflows try webhook-priority --format text
 ## Share the result
 
 Post a short report in the [developer trial thread](https://github.com/rudycelekli/distill-anything/issues/1).
-Use the commit from setup and copy only the JSON summary. Leave out
-payloads, full check reports, raw error messages, and artifact files.
+Use the commit ID in `trial-install.json` under
+`install[0].download_info.vcs_info.commit_id`. Copy only the JSON summary.
+Leave out payloads, full check reports, raw error messages, and artifact files.
 
 ```text
 Platform and Python:

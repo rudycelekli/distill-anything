@@ -15,6 +15,7 @@ import zlib
 
 
 REQUIRED_SOURCE_FILES = {
+    "distillanything/webhook-template.json",
     "docs/developer-trial.md",
     "examples/workflows/webhook-scaffold.json",
     "experiments/native-webhook-py/Cargo.lock",

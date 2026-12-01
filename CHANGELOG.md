@@ -2,6 +2,9 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Export a formatted webhook template from an installed wheel with
+  `init-webhook`, and start the developer trial without a local checkout.
+
 - Preserve selected JSON integers and booleans alongside text in
   generated webhook workflows.
 

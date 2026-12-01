@@ -36,6 +36,8 @@ jobs:
           python -m pip install --no-deps "release-assets/$wheel"
           cd "$RUNNER_TEMP"
           distill-workflows demo --repeats 1
+          distill-workflows init-webhook -o release-webhook-template.json
+          distill-workflows scaffold-webhook release-webhook-template.json --summary
           distill-workflows scaffold-webhook "$GITHUB_WORKSPACE/examples/workflows/webhook-scaffold.json" \
             --output-dir release-webhook-check
           distill-workflows verify release-webhook-check/artifact.json

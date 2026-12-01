@@ -128,8 +128,15 @@ class WebhookScaffoldTest(unittest.TestCase):
             scaffold_webhook(spec)
 
     def test_typed_fields_preserve_values_and_refuse_coercion(self):
-        spec = load(SPEC.with_name("pull-request-scaffold.json"))
         with TemporaryDirectory() as temp:
+            template = Path(temp) / "typed-spec.json"
+            command = [sys.executable, "-m", "distillanything", "init-webhook", "-o", str(template)]
+            subprocess.run(command, check=True, capture_output=True)
+            spec = load(template)
+            written = template.read_bytes()
+            self.assertIn(b'\n  "fields"', written)
+            self.assertEqual(subprocess.run(command, capture_output=True).returncode, 2)
+            self.assertEqual(template.read_bytes(), written)
             target = Path(temp) / "typed"
             report, code = scaffold_webhook(spec, target)
             self.assertEqual((report["status"], code), ("match", 0))
