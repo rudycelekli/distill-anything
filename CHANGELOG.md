@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add `compare-batch` to time Python and Rust CLI runs on a user's JSONL file
+  while requiring identical outputs and exit codes.
+
 - Reuse a thread-local strict JSON decoder for text and skip scalar depth
   traversal while preserving the same refusal boundary.
 - Add `run-batch --rust-binary` for optional Rust acceleration of verified

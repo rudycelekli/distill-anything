@@ -55,3 +55,21 @@ one row at a time to preserve streaming latency.
 
 Trying the preview on a workflow of your own? Share what worked and where
 you got stuck in the [five-developer trial](https://github.com/rudycelekli/distill-anything/issues/1).
+
+## Compare backends on your file
+
+With the checkout CLI and the same worker, measure which backend is faster
+for your actual JSONL file. The command snapshots the inputs and compares
+the exit status and complete output bytes after each cold CLI run.
+
+```sh
+distill-workflows compare-batch normalization.artifact.json examples/workflows/normalize-lines.input.jsonl \
+  --rust-binary native/line-normalization/target/release/distill-jsonl-worker -o comparison.json
+```
+
+The JSON receipt includes the source and output commitments, raw wall
+times, and the backend with the lower observed median. A mismatch returns
+exit code 4 and records the differing hashes without choosing a timing
+winner. This checks parity with the Python runtime on the supplied file.
+Independent labels and cost evidence are required for qualification.
+[Qualification](qualification.md)

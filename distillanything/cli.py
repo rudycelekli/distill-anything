@@ -29,6 +29,7 @@ def _parser():
         ("digest", ("document",), "hash canonical JSON for an independently shared pin"),
         ("run", ("artifact", "input"), "execute a compiled workflow"),
         ("run-batch", ("artifact",), "execute a compiled workflow over JSON Lines"),
+        ("compare-batch", ("artifact",), "compare Python and Rust batch speed and exact outputs"),
         ("rollback", ("artifact", "input"), "execute the artifact's baseline"),
         ("evaluate", ("artifact", "suite"), "compare paired outcomes against supplied labels"),
         ("economics", ("ledger",), "summarize cost per independently accepted outcome"),
@@ -51,6 +52,13 @@ def _parser():
             command.add_argument("input", nargs="?", default="-", help="UTF-8 JSON Lines file or stdin")
             command.add_argument("--trace", help="verify the original trace commitment before reading inputs")
             command.add_argument("--rust-binary", help="opt in to a trusted local Rust worker executable")
+        if name == "compare-batch":
+            command.add_argument("input", help="path to a UTF-8 JSON Lines file")
+            command.add_argument("--rust-binary", required=True, help="path to a trusted local Rust worker")
+            command.add_argument("--artifact-sha256", help="trusted expected artifact commitment")
+            command.add_argument("--trace", help="path to the matching trace JSON")
+            command.add_argument("--rounds", type=int, default=5, help="paired rounds (default: 5)")
+            command.add_argument("--timeout", type=int, default=120, help="seconds allowed per invocation")
         if name == "qualify":
             command.add_argument("--policy-sha256", required=True, help="reviewer-supplied policy commitment")
             command.add_argument("--ledger", help="paired cost ledger JSON")
@@ -79,6 +87,11 @@ def _parser():
 
 
 def _dispatch(args):
+    if args.command == "compare-batch":
+        from .compare_batch import compare_batch
+
+        return compare_batch(args.artifact, args.input, args.rust_binary, trace=args.trace,
+                             expected_sha256=args.artifact_sha256, rounds=args.rounds, timeout=args.timeout)
     if args.command == "schema":
         from .schema import workflow_schema
 
@@ -186,7 +199,7 @@ def main(argv=None):
         else:
             sys.stdout.buffer.write(encode(result) + b"\n")
     except KeyboardInterrupt:
-        if args.command != "run-batch":
+        if args.command not in ("run-batch", "compare-batch"):
             raise
         return 130
     except (Invalid, OSError) as exc:

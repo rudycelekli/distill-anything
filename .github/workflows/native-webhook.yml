@@ -6,15 +6,19 @@ on:
       - .github/workflows/native-webhook.yml
       - distillanything/**
       - experiments/native-webhook/**
+      - experiments/native-webhook-py/**
       - experiments/webhook*.py
       - tests/test_webhook_native.py
+      - tests/test_webhook_extension.py
   pull_request:
     paths:
       - .github/workflows/native-webhook.yml
       - distillanything/**
       - experiments/native-webhook/**
+      - experiments/native-webhook-py/**
       - experiments/webhook*.py
       - tests/test_webhook_native.py
+      - tests/test_webhook_extension.py
 
 permissions:
   contents: read
@@ -52,3 +56,22 @@ jobs:
           env = dict(os.environ, DISTILL_TEST_NATIVE_WEBHOOK=str(binary.resolve(strict=True)))
           subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests",
                           "-p", "test_webhook_native.py", "-v"], env=env, check=True)
+      - name: Build and verify the optional extension wheel
+        shell: python
+        run: |
+          from pathlib import Path
+          import subprocess
+          import sys
+          from tempfile import TemporaryDirectory
+
+          pip = [sys.executable, "-m", "pip"]
+          subprocess.run(pip + ["install", "maturin==1.16.0"], check=True)
+          with TemporaryDirectory() as directory:
+              subprocess.run([sys.executable, "-m", "maturin", "build", "--release", "--locked",
+                              "--manifest-path", "experiments/native-webhook-py/Cargo.toml",
+                              "--interpreter", sys.executable, "--out", directory], check=True)
+              wheel, = Path(directory).glob("*.whl")
+              subprocess.run(pip + ["install", "--no-deps", str(wheel)], check=True)
+          subprocess.run([sys.executable, "-c", "from distill_webhook_native import extract"], check=True)
+          subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests",
+                          "-p", "test_webhook_extension.py", "-v"], check=True)

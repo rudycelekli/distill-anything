@@ -98,6 +98,7 @@ can pin and run an approved direct reference from the CLI.
 | `digest FILE` | Create a canonical JSON commitment |
 | `run ARTIFACT INPUT` | Execute a content-addressed workflow artifact |
 | `run-batch ARTIFACT [INPUT]` | Stream ordered JSONL results from a single prepared artifact |
+| `compare-batch ARTIFACT INPUT --rust-binary PATH` | Compare cold CLI speed and exact JSONL output on your file |
 | `rollback ARTIFACT INPUT` | Execute the original workflow from the manifest |
 | `evaluate ARTIFACT SUITE --trace TRACE` | Run paired evaluation on supplied labels |
 | `economics LEDGER` | Include costs of accepted, rejected, and inconclusive attempts |

@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 from distillanything.batch import MAX_RECORD_BYTES
 from distillanything.codec import MAX_INPUT, Invalid, encode, new_output, write_new
+from distillanything.compare_batch import compare_batch
 from distillanything.compiler import compile_workflow, prepare_artifact
 from distillanything.ir import parse
 from distillanything.rust_batch import stream_rust_batch
@@ -42,6 +43,27 @@ def _records(data):
 
 
 class RustBatchPublicationTest(unittest.TestCase):
+    def test_comparison_records_mismatch_without_a_timing_winner(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            artifact, source, worker = (root / name for name in ("artifact.json", "inputs.jsonl", "worker"))
+            write_new(artifact, _artifact())
+            source.write_bytes(b'"one"\n')
+            worker.write_bytes(b"worker identity")
+
+            def execute(command, _timeout):
+                output = Path(command[command.index("-o") + 1])
+                value = "different" if "--rust-binary" in command else "one"
+                output.write_bytes(_result(1, value))
+                return 0, 100
+
+            with patch("distillanything.compare_batch.verify_worker", return_value=str(worker)), \
+                    patch("distillanything.compare_batch._execute", side_effect=execute):
+                receipt, code = compare_batch(artifact, source, worker, rounds=3)
+            self.assertEqual((code, receipt["status"], receipt["backend"]), (4, "mismatch", "rust"))
+            self.assertNotEqual(receipt["reference_output_sha256"], receipt["observed_output_sha256"])
+            self.assertNotIn("lower_median", receipt)
+
     def test_partial_output_then_protocol_error_cannot_publish(self):
         script = (
             "import sys\n"
@@ -82,6 +104,19 @@ class RustBatchParityTest(unittest.TestCase):
         if rust:
             command.extend(["--rust-binary", str(self.binary)])
         return command
+
+    def test_compare_batch_cli_preserves_matched_refusals(self):
+        source = self.root / "inputs.jsonl"
+        source.write_bytes(b'" one "\n{"bad":1}\n" last "')
+        result = subprocess.run(
+            [sys.executable, "-m", "distillanything", "compare-batch", str(self.artifact), str(source),
+             "--rust-binary", str(self.binary), "--rounds", "3"],
+            capture_output=True, timeout=30, check=True,
+        )
+        receipt = json.loads(result.stdout)
+        self.assertEqual((receipt["status"], receipt["records"], receipt["batch_exit_code"]), ("match", 3, 3))
+        self.assertEqual({name: len(rows) for name, rows in receipt["round_wall_ns"].items()},
+                         {"python": 3, "rust": 3})
 
     def _compare_stdout(self, source, *, status):
         python = subprocess.run(self._command(), input=source, capture_output=True, timeout=30)
