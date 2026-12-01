@@ -1,11 +1,11 @@
-"""Prepare an aggregate developer-trial report from a local webhook bundle."""
+"""Prepare an aggregate developer-trial report from a local workflow bundle."""
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
 from platform import python_version, system
 import re
 
 from .checks import check_suite, summarize_checks
-from .codec import Invalid, decode, load
+from .codec import MAX_REPORT, Invalid, decode, load
 
 
 _DISTRIBUTION = "distill-anything-workflows"
@@ -31,7 +31,7 @@ def trial_report(directory):
         installed = distribution(_DISTRIBUTION)
     except PackageNotFoundError:
         installed = None
-    suite = load(directory / "suite.json")
+    suite = load(directory / "suite.json", limit=MAX_REPORT)
     checked = check_suite(load(directory / "artifact.json"), suite)
     report = {
         "version": 1,

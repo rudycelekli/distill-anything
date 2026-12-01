@@ -99,10 +99,17 @@ def _check_recipe(recipe, output_dir, scope, *, include_artifact=False):
     report = {"version": 1, "recipe": recipe["name"], "status": "match" if passed else "mismatch",
               "scope": scope, "artifact_sha256": artifact["sha256"],
               "checks": checks}
-    if passed and output_dir is not None:
-        export_workflow(output_dir, workflow, artifact, recipe["cases"], report)
-    if passed and include_artifact:
-        report["artifact"] = artifact
+    if passed and (output_dir is not None or include_artifact):
+        suite = {"version": 1, "workflow": workflow.name, "cases": [
+            {"id": row["name"], "cluster": row["name"], "split": "development", "critical": False,
+             "input": row["input"], "expected": row["expected"]["value"],
+             "supported": row["expected"]["status"] == "ok"}
+            for row in recipe["cases"]
+        ]}
+        if output_dir is not None:
+            export_workflow(output_dir, workflow, artifact, recipe["cases"], report, suite=suite)
+        if include_artifact:
+            report.update(artifact=artifact, suite=suite)
     return report, 0 if passed else 4
 
 

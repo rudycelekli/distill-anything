@@ -17,7 +17,8 @@ distill-workflows run-batch webhook-example/artifact.json webhook-example/inputs
 ```
 
 Use a new output directory. `try` checks both the original and compiled
-workflow against the predefined status and value for every example. The
+workflow against the predefined status and value for every example. It
+exports those labels as `suite.json` for `check-suite` and `trial-report`. The
 webhook batch returns exit 3 because the input includes two deliberate
 refusals. Its output includes all three rows.
 
@@ -55,6 +56,8 @@ python -m distillanything.mcp_server
 3. Pass both fields to `run_artifact` with your `input_text`. For a nested
    webhook, supply the serialized JSON as a string. The server verifies the
    artifact against the expected SHA-256 and returns the structured outcome.
+   To replay the recipe's labels, pass its `artifact` and `suite` to
+   `check_suite`.
 
 These calls work with bundled recipes and caller-supplied in-memory data.
 Use the example checks as a starting point for an evaluation on your own

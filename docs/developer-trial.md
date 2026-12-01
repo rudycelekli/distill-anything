@@ -1,9 +1,9 @@
-# Verify your own webhook workflow
+# Verify your own workflow
 
-Use a real webhook task you already handle, such as extracting a repository
-name or normalizing a ticket label. Work locally with payloads you can use,
-and share only the aggregate result. Budget 15 minutes from the start of
-setup through the first passing check on your own examples.
+Use a real task you already handle, such as normalizing a text log or
+extracting a field from a webhook. Work locally with data you can use and
+share only the aggregate result. Budget 15 minutes from the start of setup
+through the first passing check on your own examples.
 
 ## Set up
 
@@ -22,7 +22,7 @@ or `.\.venv\Scripts\Activate.ps1` in PowerShell. Then install the package.
 python -m pip install "git+https://github.com/rudycelekli/distill-anything.git@main"
 ```
 
-## Check your workflow
+## Check a webhook workflow
 
 Save one representative payload to a private local file. List the supported
 paths to help you fill in `my-spec.json`.
@@ -64,6 +64,30 @@ distill-workflows init-webhook --sample sample.json --field repository /reposito
 
 [Field mapping and defaults](workflow-authoring.md#bring-your-own-webhook)
 · [Run it on a JSONL log](batch.md#read-webhook-exports-and-text-logs)
+
+## Check a recipe on your own inputs
+
+Start with `normalize-lines` for text or pick another recipe from `catalog`.
+
+```sh
+distill-workflows try normalize-lines --output-dir checked
+```
+
+Use the structure of `checked/suite.json` to replace the packaged cases
+with your own inputs and expected results. `input` is a JSON string
+containing the exact text the workflow receives. For example, label a
+log record with the expected LF separators and trimmed text. Keep the
+suite's `workflow` name and version, and give each new case a unique ID.
+If you edit `workflow.json`, compile it to `artifact.json` in a new bundle
+directory and copy the label suite there before checking.
+
+```sh
+distill-workflows trial-report checked
+```
+
+Stop the timer when the report returns `match` for your own cases. Use
+`check-suite checked/artifact.json checked/suite.json` to locate a
+mismatched case. [Recipe guide](recipes.md)
 
 ## Share the result
 

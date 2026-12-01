@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Export label suites with recipe artifacts so developers can recheck their own text and JSON examples.
+
 - Replay saved label suites through MCP and request aggregate regression results from the CLI.
 
 - Export reviewer-approved p95 latency for protected cohorts with at least twenty clusters.

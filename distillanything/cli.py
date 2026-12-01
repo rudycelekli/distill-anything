@@ -28,7 +28,7 @@ def _parser():
         ("init-webhook", (), "export an editable webhook specification"),
         ("inspect-webhook", ("input",), "list usable selectors in a sample JSON object"),
         ("profile-webhook", ("spec",), "count selector outcomes over unlabeled JSON Lines"),
-        ("trial-report", (), "verify a local webhook bundle and emit shareable trial totals"),
+        ("trial-report", (), "verify a local workflow bundle and emit shareable trial totals"),
         ("scaffold-webhook", ("spec",), "build and check a workflow from labeled webhook examples"),
         ("schema", (), "print the v1 workflow JSON Schema"),
         ("inspect", ("workflow",), "check workflow types and preview compiler passes"),
@@ -239,7 +239,7 @@ def _dispatch(args):
         from .checks import check_suite, summarize_checks
 
         trace = load(args.trace) if args.trace else None
-        suite = load(args.suite)
+        suite = load(args.suite, limit=MAX_REPORT)
         result = check_suite(load(args.artifact), suite, artifact_sha256=args.artifact_sha256,
                              suite_sha256=args.suite_sha256, trace=trace)
         if args.summary:

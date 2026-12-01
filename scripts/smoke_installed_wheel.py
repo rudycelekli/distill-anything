@@ -76,6 +76,8 @@ def smoke(source, *, expected_version=None, basic=False):
         }
         subprocess.run([cli, "try", "webhook-priority", "--output-dir", "installed-recipe"], check=True)
         assert json.loads(Path("installed-recipe/checks.json").read_bytes())["status"] == "match"
+        recipe_trial = json.loads(subprocess.check_output([cli, "trial-report", "installed-recipe"]))
+        assert (recipe_trial["status"], recipe_trial["matched_outputs"], recipe_trial["matched_refusals"]) == ("match", 1, 2)
         draft = json.loads((source / "distillanything/recipes.json").read_bytes())["recipes"][0]
         draft["name"] = "contributor-draft"
         Path("draft-recipe.json").write_text(json.dumps(draft), encoding="utf-8")

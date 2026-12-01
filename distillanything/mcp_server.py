@@ -29,7 +29,7 @@ def main():
 
     @server.tool(annotations=read_only)
     def prepare_recipe(name: str) -> dict[str, Any]:
-        """Check a bundled recipe's examples and return its artifact only when every example matches."""
+        """Check a bundled recipe and return its artifact and label suite when every example matches."""
         try:
             report, _ = try_recipe(name, include_artifact=True)
             return report

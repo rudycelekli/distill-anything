@@ -18,6 +18,9 @@ workflow inside the v1 operation set.
 distill-workflows check-recipe my-recipe.json --format text
 ```
 
+Add `--output-dir checked` to save the artifact and its exact labels.
+Replay them with `distill-workflows trial-report checked`.
+
 After the checks pass, add the entry to `distillanything/recipes.json`.
 Run `python -m distillanything try YOUR_RECIPE` from your checkout to
 verify catalog integration, then include the result in the pull request.

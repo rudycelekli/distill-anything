@@ -39,6 +39,10 @@ async def main():
         recipe = response.structuredContent
         assert not response.isError and recipe["status"] == "match"
         assert recipe["artifact"]["sha256"] == recipe["artifact_sha256"]
+        response = await session.call_tool("check_suite", {"artifact": recipe["artifact"], "suite": recipe["suite"],
+                                                            "artifact_sha256": recipe["artifact_sha256"]})
+        assert not response.isError and response.structuredContent["status"] == "match"
+        assert response.structuredContent["matched_refusals"] == 2
         inputs = {"artifact": recipe["artifact"], "artifact_sha256": recipe["artifact_sha256"],
                   "input_text": '{"payload":{"tickets":[{"priority":"  URGENT "}]}}'}
         response = await session.call_tool("run_artifact", inputs)

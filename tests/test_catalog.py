@@ -28,6 +28,9 @@ class CatalogTest(unittest.TestCase):
             self.assertEqual(json.loads(good.stdout), load(bundle / "checks.json"))
             self.assertEqual(load(bundle / "checks.json")["scope"], "caller-supplied recipe examples")
             self.assertEqual(len(load(bundle / "checks.json")["checks"]), 3)
+            trial = subprocess.check_output([sys.executable, "-m", "distillanything", "trial-report", str(bundle)])
+            report = json.loads(trial)
+            self.assertEqual((report["status"], report["matched_outputs"], report["matched_refusals"]), ("match", 1, 2))
 
             recipe["cases"][0]["expected"]["value"] = "wrong"
             mismatch, withheld = root / "mismatch.json", root / "withheld"
@@ -78,3 +81,4 @@ class CatalogTest(unittest.TestCase):
             report, code = try_recipe(recipe["name"], include_artifact=True)
         self.assertEqual((report["status"], code), ("mismatch", 4))
         self.assertNotIn("artifact", report)
+        self.assertNotIn("suite", report)
