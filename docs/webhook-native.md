@@ -138,3 +138,50 @@ python -m experiments.webhook_extension_probe artifacts/webhook \
   experiments/native-webhook/target/release/distill-webhook-worker \
   artifacts/webhook/extension-replay.json
 ```
+
+### Fresh public extension holdout
+
+The extension matched all 256 cases and all nine authored contract checks.
+On macOS arm64 with CPython 3.14.4, it had **3.10× lower warm p95** and
+**3.30× faster median batch time** than the fastest direct Python control.
+The sampled extension calls took the native path. The contract checks
+also exercised Python fallback and refusals.
+[Full timing and selection receipts](../results/webhook/extension-holdout.json)
+
+| Backend | Median batch | p95 of per-case medians |
+| --- | ---: | ---: |
+| Fastest direct Python control | 28.947 ms | 170.875 µs |
+| Warm worker with Python fallback | 12.839 ms | 79.291 µs |
+| In-process Rust with Python fallback | 8.761 ms | 55.084 µs |
+
+The protocol fixed the runner, controls, source archive, and 256-case
+selection size before the archive was acquired. The new selection excluded
+the 1,152 repository clusters used by the earlier development and holdout
+runs. A future drand round selected one labeled event per remaining sampled
+repository. The BLS signature and the agreed relay values matched.
+The benchmark compares the extension, persistent worker, and
+three direct Python controls in seven timed rounds after warmup.
+[Protocol freeze](https://github.com/rudycelekli/distill-anything/commit/01e1f6e3682b076cb6a0ba397c4258b48ac42c23)
+· [Verified beacon](../results/webhook/extension-beacon.json)
+· [GH Archive source](https://www.gharchive.org/)
+· [drand protocol](https://docs.drand.love/docs/specification/)
+
+The primary p95 is the nearest-rank percentile of per-record medians.
+Every arm is checked against the expected label for each timed row and
+batch. The extension timing includes UTF-8 encoding and Python fallback.
+Python and extension imports happen before timing. The data consists of
+public Events API records with independently derived labels. Private
+operator acceptance and measured costs are open.
+
+Download the new archive alongside the four older archives. Build and
+install the extension wheel as described above, then use that Python
+environment for this replay.
+
+```sh
+curl -fSL https://data.gharchive.org/2025-07-07-14.json.gz -o artifacts/webhook/2025-07-07-14.json.gz
+deno run --node-modules-dir=none --allow-net=api.drand.sh experiments/verify-beacon.mjs 34448054
+python -m experiments.webhook_extension_holdout artifacts/webhook \
+  experiments/webhook-study/extension-freeze.json \
+  experiments/native-webhook/target/release/distill-webhook-worker \
+  artifacts/webhook/extension-holdout-replay.json
+```
