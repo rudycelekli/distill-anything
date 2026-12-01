@@ -20,6 +20,13 @@ path in this run. The two p95 measures summarize different populations.
 Timing used one macOS arm64 host with CPython 3.14.4. These results
 support keeping direct Python for this workflow.
 
+An immediate replay reproduced the exact input and output commitments
+and all 512 matches per arm. Direct Python again led on the primary
+p95 (175.000 µs versus 196.792 µs). It also led on pooled p95 in the
+replay (181.542 µs versus 204.333 µs). This was a second execution on
+the same cases. The difference between runs makes the pooled tail
+result sensitive to run conditions. [Raw replay report](../results/webhook/replay.json)
+
 The cost row multiplies measured setup, execution, and verification
 time by GitHub's $0.062/minute macOS list rate, prorated continuously.
 It is a comparison on the local timing data and excludes invoicing
