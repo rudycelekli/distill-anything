@@ -16,7 +16,7 @@ from .qualification import VARIANTS, _collect, _pin, _policy, qualify
 from .reference import load_reference, reference_digest
 
 COHORTS = ("holdout", "shift", "safety")
-MIN_PUBLIC_COHORT = 10
+MIN_PUBLIC_CLUSTERS = 10
 
 
 def _installed_source():
@@ -141,7 +141,7 @@ def _bound_report(lock, report, policy):
 
 
 def _aggregate(rows):
-    if len(rows) < MIN_PUBLIC_COHORT:
+    if len({row["cluster"] for row in rows}) < MIN_PUBLIC_CLUSTERS:
         return {"suppressed": True}
     return {"cases": len(rows), "accepted": {
         name: sum(row["runs"][name]["accepted"] for row in rows) for name in VARIANTS
@@ -160,7 +160,7 @@ def export_receipt(lock, report, *, lock_sha256, report_sha256):
                 "unsupported": _aggregate([row for row in rows[split] if not row["supported"]])}
         for split in COHORTS
     }
-    return {"version": 1, "kind": "protected-holdout-aggregate",
+    return {"version": 2, "kind": "protected-holdout-aggregate",
             "custody": "requires external reviewer attribution",
             "lock_sha256": lock_sha256, "artifact_sha256": policy["artifact_sha256"],
             "private_report_commitment": digest({"domain": "distill-holdout-public-v1",
@@ -168,8 +168,7 @@ def export_receipt(lock, report, *, lock_sha256, report_sha256):
                                                  "report_sha256": report_sha256}),
             "profile": policy["profile"], "baseline_kind": lock["baseline_kind"],
             "repeats": lock["repeats"],
-            "minimum_public_cohort": MIN_PUBLIC_COHORT, "cohorts": cohorts,
-            "evaluation_disposition": report["decision"]}
+            "minimum_public_clusters": MIN_PUBLIC_CLUSTERS, "cohorts": cohorts}
 
 
 def review_record(lock, report, ledger, *, lock_sha256, report_sha256, reviewer, decision):

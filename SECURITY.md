@@ -10,6 +10,10 @@ Trace and artifact hashes give reproducible identity and integrity checks.
 The caller establishes provenance and authority. Even digest-only traces
 can identify low-entropy values and belong in private evidence stores.
 
+Review public holdout aggregates before sharing them. The exporter omits
+cohorts with fewer than ten distinct clusters and keeps the overall
+disposition private. Use one approved projection per frozen report.
+
 Report suspected security issues privately to the project maintainer before
 sharing sensitive details or customer artifacts publicly.
 

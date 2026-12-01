@@ -2,6 +2,9 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Suppress public holdout cohorts with fewer than ten distinct clusters
+  and keep the overall evaluation verdict in the private report.
+
 - Recheck edited, recompiled workflows against saved exact labels with
   `check-suite`, using exit codes suitable for CI.
 

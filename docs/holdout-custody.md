@@ -132,9 +132,13 @@ The qualification command writes the decision and exits with 0 for
 `ACCEPT`, 3 for `INCONCLUSIVE`, or 4 for `REJECT`.
 
 For publishing, inspect and approve only the aggregate projection. The
-exporter suppresses each supported or unsupported cohort smaller than ten
-cases. It omits case and group identifiers, labels, expected values, row
-digests, the raw suite hash, oracle receipts and reviewer identity. The report
+version 2 exporter suppresses each supported or unsupported cohort with
+fewer than ten distinct case clusters, even if it contains many rows.
+Use clusters that represent the independent units of the task, such as
+repositories or customers. The overall evaluation disposition stays
+in the private report. The export also omits case and group identifiers,
+labels, expected values, row digests, the raw suite hash, oracle receipts
+and reviewer identity. The report
 commitment uses a nonce kept inside the private lock. Release one fixed
 aggregate to avoid comparing successive exports to infer individual outcomes.
 Even aggregate counts and timings require disclosure approval. A reviewer can

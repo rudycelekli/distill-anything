@@ -53,6 +53,8 @@ class CustodyTest(unittest.TestCase):
         report = self._evaluate()
         receipt = export_receipt(self.lock, report, lock_sha256=digest(self.lock),
                                  report_sha256=digest(report))
+        self.assertEqual(receipt["version"], 2)
+        self.assertEqual(receipt["minimum_public_clusters"], 10)
         self.assertEqual(receipt["cohorts"]["holdout"]["supported"]["cases"], 12)
         self.assertEqual(receipt["cohorts"]["holdout"]["supported"]["accepted"]["candidate"], 12)
         self.assertEqual(receipt["cohorts"]["shift"]["supported"], {"suppressed": True})
@@ -61,6 +63,18 @@ class CustodyTest(unittest.TestCase):
         self.assertNotIn(digest(self.suite).encode(), encode(receipt))
         self.assertNotIn(self.lock["public_commitment_nonce"].encode(), encode(receipt))
         self.assertNotIn(b"private-", encode(receipt))
+        self.assertNotIn("evaluation_disposition", receipt)
+
+    def test_public_export_suppresses_large_cohorts_with_few_clusters(self):
+        for row in self.suite["cases"]:
+            if row["split"] == "holdout":
+                row["cluster"] = "private-shared-cluster"
+        lock = self._freeze()
+        report = self._evaluate(lock)
+        receipt = export_receipt(lock, report, lock_sha256=digest(lock), report_sha256=digest(report))
+        self.assertEqual(sum(row["split"] == "holdout" for row in report["rows"]), 12)
+        self.assertEqual(receipt["cohorts"]["holdout"]["supported"], {"suppressed": True})
+        self.assertNotIn("evaluation_disposition", receipt)
 
     def test_private_labels_and_installed_source_cannot_move_after_freeze(self):
         suite = deepcopy(self.suite)

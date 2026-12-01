@@ -68,9 +68,13 @@ def rehearse(directory):
         write_new(directory / f"{name}.json", value)
     if decision["decision"] == "ACCEPT" or costs["status"] != "incomplete":
         raise RuntimeError("the rehearsal unexpectedly produced promotable evidence")
-    holdout = receipt["cohorts"]["holdout"]["supported"]
-    if holdout["accepted"] != {"baseline": 30, "candidate": 30}:
+    holdout = [row for row in report["rows"] if row["split"] == "holdout" and row["supported"]]
+    if len(holdout) != 30 or not all(
+        row["runs"][name]["accepted"] for row in holdout for name in ("baseline", "candidate")
+    ):
         raise RuntimeError("the rehearsal detected a correctness regression")
+    if receipt["cohorts"]["holdout"]["supported"] != {"suppressed": True}:
+        raise RuntimeError("the rehearsal exposed a cohort with too few independent clusters")
     return decision, costs
 
 
