@@ -10,6 +10,25 @@ from distillanything.codec import MAX_INPUT
 
 @unittest.skipUnless(importlib.util.find_spec("distill_webhook_native"), "optional PyO3 wheel is absent")
 class WebhookExtensionTest(unittest.TestCase):
+    def test_cpu_accounting_keeps_refusals_in_numerator(self):
+        from fractions import Fraction
+
+        from distillanything.runtime import Outcome
+        from experiments.webhook_extension_cpu import measure
+
+        success = Outcome("ok", "main")
+        refusal = Outcome("inconclusive", reason="invalid JSON", fallback=True)
+        result = measure(["supported", "invalid"], [success, refusal],
+                         {"reference": {"supported": success, "invalid": refusal}.__getitem__},
+                         rounds=2)
+        self.assertEqual(result["attempts_per_arm"], 4)
+        self.assertEqual(result["accepted_per_arm"], 2)
+        arm = result["arms"]["reference"]
+        self.assertEqual(len(arm["cpu_ns"]), 2)
+        self.assertEqual(Fraction(arm["cpu_ns_per_accepted"]), Fraction(sum(arm["cpu_ns"]), 2))
+        with self.assertRaisesRegex(ValueError, "did not reproduce"):
+            measure(["supported"], [success], {"wrong": lambda _: refusal}, rounds=1)
+
     def test_fresh_process_comparison_verifies_outputs_and_refusals(self):
         from distillanything.codec import encode
         from distillanything.compiler import compile_workflow

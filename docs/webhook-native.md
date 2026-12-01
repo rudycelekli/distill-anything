@@ -223,3 +223,40 @@ can reuse caches across invocations.
 python -m experiments.webhook_extension_cold artifacts/webhook \
   artifacts/webhook/extension-cold-replay.json
 ```
+
+### CPU usage per accepted output
+
+On the same macOS arm64 host and extension binary, warm CPU consumption
+per accepted output fell about **69%** against the lowest-CPU direct
+Python control in each mix. The benchmark checked every output and
+refusal. [Raw paired usage measurements](../results/webhook/extension-cpu.json)
+
+| Batch mix | Direct Python CPU per accepted output | Rust extension CPU per accepted output | CPU seconds saved per million accepted outputs |
+| --- | ---: | ---: | ---: |
+| 256 authentic events | 118.45 µs | 36.69 µs | 81.76 |
+| 256 events including 26 injected cases | 112.30 µs | 34.98 µs | 77.32 |
+
+The per-million column scales the observed difference at the same mix.
+For billing that is proportional to CPU time, multiply the saved CPU
+seconds by the attributable per-CPU-second rate to estimate the compute
+savings available to offset additional operating costs. This estimate
+depends on deployment utilization and billing terms.
+
+The CPU replay measures process CPU time and batch wall time together.
+It compares the in-process extension against all three direct Python
+controls on the existing 256-case selection. A separate mix replaces
+13 records with Unicode values and 13 with duplicate-key refusals.
+The CPU numerator includes every timed attempt, including refusals.
+The denominator counts complete outputs that match the expected value.
+An output mismatch invalidates the measurement. Each arm runs 21 measured
+rounds after warmup in a rotating execution order.
+
+```sh
+python -m experiments.webhook_extension_cpu artifacts/webhook \
+  artifacts/webhook/extension-cpu-replay.json
+```
+
+This measures CPU consumption inside an already-running process.
+Setup, imports, external verification, billing, and labor are outside
+the timed work. Use actual billed quantities and approved rates for a
+[fully loaded cost decision](cost-measurement.md).
