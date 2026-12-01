@@ -27,3 +27,25 @@ Python file in the evaluator process. The reviewer selects it explicitly
 and freezes the raw-byte SHA-256 before evaluation. Treat it as trusted
 code, vet its dependencies, and keep the review environment restricted.
 Candidate workflow artifacts grant no access to that reference loader.
+
+## Dependency advisories
+
+The read-only **Dependency audit** GitHub workflow checks the core and MCP
+Python resolutions and all four Cargo lockfiles against OSV. Its receipt
+records the package versions, Cargo lock checksums, and advisory IDs. The
+Python results apply to the checked interpreter and dependency resolution.
+OSV coverage changes as advisories are published.
+[OSV query documentation](https://google.github.io/osv.dev/post-v1-querybatch/)
+· [Recorded dependency inventory and results](results/security/dependency-audit.json)
+
+To repeat the audit from a checkout, use a separate Python 3.14 environment.
+
+```sh
+python -m pip install --dry-run --ignore-installed --index-url https://pypi.org/simple --report core.json .
+python -m pip install --dry-run --ignore-installed --index-url https://pypi.org/simple --report mcp.json '.[mcp]'
+python scripts/audit_dependencies.py core.json mcp.json
+```
+
+The script exits with an error for advisory matches or incomplete provider
+responses. Requests contain only public package names, versions, and
+ecosystems.
