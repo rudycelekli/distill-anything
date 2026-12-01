@@ -32,6 +32,9 @@ Start by [extracting a field from a JSON webhook](docs/workflow-authoring.md#ext
 The walkthrough covers authoring, compilation, artifact verification, and running
 the same artifact against a stream of inputs.
 
+For high-volume JSONL line normalization, try the
+[optional Rust accelerator](docs/rust-accelerator.md) from a checkout.
+
 ## Benchmark results
 
 The original, compiled, and direct Python implementations matched all 2,380

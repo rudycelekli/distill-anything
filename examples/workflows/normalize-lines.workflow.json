@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "normalize_lines",
+  "permissions": [],
+  "fallback": "none",
+  "output": "normalized",
+  "nodes": [
+    {
+      "id": "normalized",
+      "op": "string_steps",
+      "args": ["input"],
+      "config": ["line_endings", "strip"],
+      "observed": false
+    }
+  ]
+}

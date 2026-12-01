@@ -210,5 +210,10 @@ def run(artifact, value):
 def prepare_artifact(artifact, *, expected_sha256=None, trace=None):
     """Verify once and create a reusable runner for an immutable plan snapshot."""
     candidate, baseline = compile_plan(artifact, expected_sha256=expected_sha256, trace=trace)
+    return prepare_plan(candidate, baseline)
+
+
+def prepare_plan(candidate, baseline):
+    """Bind the verified candidate and its declared fallback."""
     runner = prepare(candidate)
     return with_fallback(runner, prepare(baseline)) if candidate.fallback == "baseline_once" else runner

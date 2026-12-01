@@ -36,19 +36,23 @@ def _result_bytes(line, outcome):
     return encode(record, limit=MAX_DOCUMENT - 1) + b"\n"
 
 
+def _bounded_result(line, outcome):
+    try:
+        data = _result_bytes(line, outcome)
+    except DocumentTooLarge:
+        outcome = Outcome("inconclusive", reason="batch result exceeds the JSONL output byte limit",
+                          fallback=outcome.fallback)
+        data = _result_bytes(line, outcome)
+    return data, outcome.status != "ok"
+
+
 def stream_batch(source, destination, runner, *, flush=False):
     """Write one result per physical input line and return the refusal count."""
     refused = 0
     for number, raw in enumerate(_input_lines(source), 1):
-        outcome = _evaluate(raw, runner)
-        try:
-            data = _result_bytes(number, outcome)
-        except DocumentTooLarge:
-            outcome = Outcome("inconclusive", reason="batch result exceeds the JSONL output byte limit",
-                              fallback=outcome.fallback)
-            data = _result_bytes(number, outcome)
+        data, rejected = _bounded_result(number, _evaluate(raw, runner))
         destination.write(data)
         if flush:
             destination.flush()
-        refused += outcome.status != "ok"
+        refused += rejected
     return refused

@@ -6,7 +6,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .codec import MAX_REPORT, Invalid, digest, encode, fields, load, new_output, write_new
-from .compiler import PASSES, compile_plan, compile_workflow, inspect_workflow, prepare_artifact
+from .compiler import PASSES, compile_plan, compile_workflow, inspect_workflow, prepare_plan
 from .drift import compare_windows
 from .economics import sensitivity, summarize
 from .evaluate import evaluate
@@ -50,6 +50,7 @@ def _parser():
         if name == "run-batch":
             command.add_argument("input", nargs="?", default="-", help="UTF-8 JSON Lines file or stdin")
             command.add_argument("--trace", help="verify the original trace commitment before reading inputs")
+            command.add_argument("--rust-binary", help="opt in to a trusted local Rust worker executable")
         if name == "qualify":
             command.add_argument("--policy-sha256", required=True, help="reviewer-supplied policy commitment")
             command.add_argument("--ledger", help="paired cost ledger JSON")
@@ -149,12 +150,21 @@ def _dispatch(args):
 def _run_batch(args):
     from .batch import stream_batch
 
-    runner = prepare_artifact(load(args.artifact), expected_sha256=args.artifact_sha256,
-                              trace=load(args.trace) if args.trace else None)
+    candidate, baseline = compile_plan(load(args.artifact), expected_sha256=args.artifact_sha256,
+                                       trace=load(args.trace) if args.trace else None)
+    runner = prepare_plan(candidate, baseline)
+    worker = None
+    if args.rust_binary is not None:
+        from .rust_batch import stream_rust_batch, verify_worker
+
+        worker = verify_worker(args.rust_binary, candidate)
     source = nullcontext(sys.stdin.buffer) if args.input == "-" else Path(args.input).open("rb")
     target = nullcontext(sys.stdout.buffer) if args.output is None else new_output(args.output)
     with source as input_stream, target as output_stream:
-        refused = stream_batch(input_stream, output_stream, runner, flush=args.output is None)
+        if worker is None:
+            refused = stream_batch(input_stream, output_stream, runner, flush=args.output is None)
+        else:
+            refused = stream_rust_batch(input_stream, output_stream, runner, worker, flush=args.output is None)
         output_stream.flush()
     return 3 if refused else 0
 

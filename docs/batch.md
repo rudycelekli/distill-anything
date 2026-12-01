@@ -45,3 +45,6 @@ destination. A completed batch with refused rows still publishes its results.
 Use the SDK's `prepare_artifact` when you need to supply inputs directly in
 Python. The [authoring guide](workflow-authoring.md) shows how to create,
 inspect, trace, and compile an artifact.
+
+Use the [optional Rust worker](rust-accelerator.md) to compare file-backed
+batch speed for the supported line normalization workflow.

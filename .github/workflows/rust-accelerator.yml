@@ -1,0 +1,109 @@
+name: Rust accelerator
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/rust-accelerator.yml
+      - distillanything/**
+      - examples/rust_batch_benchmark.py
+      - examples/runtime_benchmark.py
+      - native/line-normalization/**
+      - tests/test_rust_batch.py
+      - pyproject.toml
+      - MANIFEST.in
+  pull_request:
+    paths:
+      - .github/workflows/rust-accelerator.yml
+      - distillanything/**
+      - examples/rust_batch_benchmark.py
+      - examples/runtime_benchmark.py
+      - native/line-normalization/**
+      - tests/test_rust_batch.py
+      - pyproject.toml
+      - MANIFEST.in
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUSTUP_TOOLCHAIN: 1.99.1
+
+jobs:
+  parity:
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ['3.11', '3.15']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install 1.99.1 --profile minimal
+      - name: Test and build the locked Rust worker
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/distill-rust-target
+        run: |
+          cargo test --locked --manifest-path native/line-normalization/Cargo.toml
+          cargo build --locked --release --manifest-path native/line-normalization/Cargo.toml
+      - name: Build and install the wheel
+        shell: python
+        run: |
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          directory = Path(os.environ["RUNNER_TEMP"]) / "distill-wheel"
+          pip = [sys.executable, "-m", "pip"]
+          subprocess.run(pip + ["wheel", "--no-deps", ".", "--wheel-dir", str(directory)], check=True)
+          wheel, = directory.glob("*.whl")
+          subprocess.run(pip + ["install", "--no-deps", str(wheel)], check=True)
+      - name: Compare the installed CLI with and without the native worker
+        shell: python
+        run: |
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          worker = Path(os.environ["RUNNER_TEMP"]) / "distill-rust-target" / "release" / (
+              "distill-jsonl-worker.exe" if os.name == "nt" else "distill-jsonl-worker"
+          )
+          if not worker.is_file():
+              raise SystemExit(f"missing worker: {worker}")
+          tests = Path.cwd() / "tests"
+          with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as environment:
+              environment.write(f"DISTILL_TEST_RUST_BINARY={worker}\n")
+          os.environ["DISTILL_TEST_RUST_BINARY"] = str(worker)
+          subprocess.run([sys.executable, "-P", "-m", "unittest", "discover", "-v",
+                          "-s", str(tests), "-p", "test_rust_batch.py"],
+                         cwd=os.environ["RUNNER_TEMP"], check=True)
+      - name: Measure installed end-to-end batch paths and direct controls
+        if: matrix.python == '3.15'
+        shell: python
+        run: |
+          import os
+          import subprocess
+          import sys
+
+          pip = [sys.executable, "-m", "pip"]
+          subprocess.run(pip + ["install", "--only-binary=:all:", "orjson==3.13.0"], check=True)
+          subprocess.run([sys.executable, "-m", "examples.rust_batch_benchmark",
+                          "rust-batch-benchmark.json", "--rust-binary", os.environ["DISTILL_TEST_RUST_BINARY"],
+                          "--with-orjson", "--installed"], check=True)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: matrix.python == '3.15'
+        with:
+          name: rust-batch-benchmark-${{ runner.os }}-${{ runner.arch }}
+          path: rust-batch-benchmark.json
+          if-no-files-found: error
+          retention-days: 30
