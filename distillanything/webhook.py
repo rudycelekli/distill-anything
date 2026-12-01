@@ -3,21 +3,52 @@ import json
 from importlib.resources import files
 
 from .catalog import export_workflow
-from .codec import MAX_DOCUMENT, Invalid, encode, fields
+from .codec import MAX_DOCUMENT, Invalid, decode, encode, fields
 from .compiler import compile_workflow, prepare_artifact
 from .evaluate import validate_suite
 from .ir import MAX_ARGUMENT_LENGTH, MAX_NODES, MAX_STEPS, STEPS, Node, Workflow, parse, pointer_tokens
-from .runtime import execute
+from .runtime import check_input, execute
 
 
 _FIELD_TYPES = {"text": ("json_text_at", str), "integer": ("json_integer_at", int),
                 "boolean": ("json_boolean_at", bool)}
+_SELECTOR_TYPES = {python_type: kind for kind, (_, python_type) in _FIELD_TYPES.items()}
+MAX_INSPECTED_FIELDS = 1_000
 MAX_WEBHOOK_EXAMPLES = 2_000
 
 
 def webhook_template():
     """Return the formatted source of the packaged webhook template."""
     return files("distillanything").joinpath("webhook-template.json").read_bytes()
+
+
+def _walk_fields(value, pointer):
+    if len(pointer) > MAX_ARGUMENT_LENGTH:
+        return
+    kind = type(value)
+    if kind is dict:
+        for key in sorted(value):
+            token = key.replace("~", "~0").replace("/", "~1")
+            yield from _walk_fields(value[key], f"{pointer}/{token}")
+    elif kind is list:
+        for index, child in enumerate(value):
+            yield from _walk_fields(child, f"{pointer}/{index}")
+    elif kind in _SELECTOR_TYPES:
+        yield {"pointer": pointer, "type": _SELECTOR_TYPES[kind]}
+
+
+def inspect_webhook(text):
+    """List supported scalar selectors seen in one sample, without their values."""
+    check_input(text)
+    payload = decode(text)
+    if type(payload) is not dict:
+        raise Invalid("JSON object required")
+    found = []
+    for field in _walk_fields(payload, ""):
+        if len(found) == MAX_INSPECTED_FIELDS:
+            return {"version": 1, "fields": found, "truncated": True}
+        found.append(field)
+    return {"version": 1, "fields": found, "truncated": False}
 
 
 def _workflow(name, mapping):

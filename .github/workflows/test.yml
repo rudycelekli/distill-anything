@@ -127,6 +127,11 @@ jobs:
               typed = Path("installed-typed-scaffold")
               typed_spec = Path("typed-spec.json")
               subprocess.run([cli, "init-webhook", "-o", str(typed_spec)], check=True)
+              sample = Path("webhook-sample.json")
+              sample.write_text('{"items":[{"a/b":false}]}', encoding="utf-8")
+              selectors = json.loads(subprocess.check_output([cli, "inspect-webhook", str(sample)]))
+              assert selectors == {"version": 1, "fields": [{"pointer": "/items/0/a~1b", "type": "boolean"}],
+                                   "truncated": False}
               editor_schema = json.loads(subprocess.check_output([cli, "schema", "--webhook"]))
               assert editor_schema == json.loads((source / "schemas/webhook-scaffold-v1.schema.json").read_bytes())
               subprocess.run([cli, "scaffold-webhook", str(typed_spec), "--output-dir", str(typed), "--summary"],

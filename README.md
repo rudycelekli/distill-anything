@@ -40,9 +40,11 @@ distill-workflows try webhook-priority --output-dir ./my-webhook
 The exported directory contains an editable workflow, a verified artifact,
 sample JSON Lines, and a check report. [Recipe guide](docs/recipes.md)
 
-To start from your own webhook payloads, declare the text fields to extract
-and provide example inputs and expected outputs. The scaffold checks both
-runtimes and exports a workflow and development suite when all examples match.
+To start from your own webhook payloads, run
+`distill-workflows inspect-webhook sample.json` to see extractable fields.
+Choose the fields you need and provide example inputs and expected outputs.
+The scaffold checks both runtimes and exports a workflow and development
+suite when all examples match.
 [Bring your own webhook](docs/workflow-authoring.md#bring-your-own-webhook)
 
 Start by [extracting a field from a JSON webhook](docs/workflow-authoring.md#extract-text-from-a-webhook).
@@ -113,6 +115,7 @@ can pin and run an approved direct reference from the CLI.
 | Command | Purpose |
 | --- | --- |
 | `schema [--webhook]` | Export an editor schema for a workflow or webhook spec |
+| `inspect-webhook INPUT` | Find selectable fields in a local JSON object |
 | `inspect WORKFLOW [--trace TRACE]` | Check graph types and preview compiler passes |
 | `demo [--output-dir DIR]` | Run the packaged offline demonstration |
 | `catalog` | List packaged workflow recipes |

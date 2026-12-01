@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- List selectable webhook paths and types with `inspect-webhook`.
+
 - Allow exact integer and boolean defaults for missing webhook values.
 
 - Export a webhook scaffold JSON Schema for editor completion and

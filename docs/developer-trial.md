@@ -26,6 +26,16 @@ distill-workflows init-webhook -o my-spec.json
 
 ## Check your workflow
 
+Save one representative payload to a private local file. List the supported
+paths to help you fill in `my-spec.json`.
+
+```sh
+distill-workflows inspect-webhook sample.json
+```
+
+The list contains paths and types. Object keys can contain sensitive
+information, so keep this output local too.
+
 1. Open `my-spec.json`. Change the field mappings and example
    inputs. Label at least one successful input and one refusal. Set the
    expected value to `null` for a refusal, such as a required field with

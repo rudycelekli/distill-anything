@@ -1,11 +1,12 @@
 """Command-line driver for capture, compilation, execution and replay."""
 import argparse
+import json
 import sys
 from contextlib import nullcontext
 from dataclasses import asdict
 from pathlib import Path
 
-from .codec import MAX_REPORT, Invalid, digest, encode, fields, load, new_output, write_new, write_new_bytes
+from .codec import MAX_INPUT, MAX_REPORT, Invalid, digest, encode, fields, load, new_output, write_new, write_new_bytes
 from .compiler import PASSES, compile_plan, compile_workflow, inspect_workflow, prepare_plan
 from .drift import compare_windows
 from .economics import sensitivity, summarize
@@ -25,6 +26,7 @@ def _parser():
         ("try", ("recipe",), "compile and check an offline workflow example"),
         ("check-recipe", ("document",), "check a standalone workflow recipe before contributing it"),
         ("init-webhook", (), "export an editable webhook specification"),
+        ("inspect-webhook", ("input",), "list usable selectors in a sample JSON object"),
         ("scaffold-webhook", ("spec",), "build and check a workflow from labeled webhook examples"),
         ("schema", (), "print the v1 workflow JSON Schema"),
         ("inspect", ("workflow",), "check workflow types and preview compiler passes"),
@@ -121,6 +123,18 @@ def _dispatch(args):
 
         report, code = scaffold_webhook(load(args.spec), args.output_dir)
         return (scaffold_summary(report) if args.summary else report), code
+    if args.command == "inspect-webhook":
+        from .webhook import inspect_webhook
+
+        with Path(args.input).open("rb") as stream:
+            raw = stream.read(MAX_INPUT + 1)
+        if len(raw) > MAX_INPUT:
+            raise Invalid("input must be UTF-8 text within the byte budget")
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeError as exc:
+            raise Invalid("input must be UTF-8 text within the byte budget") from exc
+        return inspect_webhook(text), 0
     if args.command in ("catalog", "try"):
         from .catalog import catalog, try_recipe
 
@@ -254,6 +268,8 @@ def main(argv=None):
         result, code = _dispatch(args)
         if args.output:
             write_new(args.output, result)
+        elif args.command == "inspect-webhook":
+            sys.stdout.buffer.write((json.dumps(result, indent=2) + "\n").encode("ascii"))
         elif args.command in ("demo", "catalog", "try", "check-recipe") and (
             args.format == "text" or (args.format == "auto" and sys.stdout.isatty())
         ):

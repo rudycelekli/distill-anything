@@ -95,6 +95,15 @@ associate it with your spec filename in your editor. The CLI additionally
 checks unique example IDs, matching output keys and types, UTF-8 byte
 budgets, and the compiled operation budget.
 
+To find selectors in a local sample, run
+`distill-workflows inspect-webhook sample.json`. Copy a `pointer` and
+`type` into your field mapping and add a `steps` array. The command lists
+text, integer, and boolean leaves using escaped pointers and zero-based
+array positions. It reports up to 1,000 selectors and sets `truncated`
+if more are available. Use multiple representative samples to check
+which paths can be absent. The command includes object keys, so treat
+the output as private if your inputs are private.
+
 The spec has `version: 1`, a workflow `name` in lowercase snake case,
 `fields`, and `examples`. Each field names an output key and declares a
 non-root JSON `pointer` and an ordered `steps` array. Supported steps are

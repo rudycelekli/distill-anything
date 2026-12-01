@@ -5,17 +5,55 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from distillanything.codec import Invalid, digest, load, write_new
+from distillanything.codec import MAX_INPUT, Invalid, digest, load, write_new
 from distillanything.compiler import compile_workflow, prepare_artifact
 from distillanything.evaluate import validate_suite
 from distillanything.ir import parse
-from distillanything.webhook import scaffold_webhook
+from distillanything.webhook import MAX_INSPECTED_FIELDS, inspect_webhook, scaffold_webhook
 
 
 SPEC = Path(__file__).resolve().parents[1] / "examples/workflows/webhook-scaffold.json"
 
 
 class WebhookScaffoldTest(unittest.TestCase):
+    def test_inspect_webhook_selectors_round_trip_through_scaffold(self):
+        payload = {"a/b": {"~key": ["private value", False, 0, 1.25, None]}, "": "another value",
+                   "é": True, "empty": {}, "long" * 40: {"skip": 1}}
+        with TemporaryDirectory() as temp:
+            source = Path(temp) / "sample.json"
+            write_new(source, payload)
+            command = [sys.executable, "-m", "distillanything", "inspect-webhook", str(source)]
+            run = subprocess.run(command, check=True, capture_output=True)
+            self.assertNotIn(b"private value", run.stdout)
+            self.assertNotIn(b"another value", run.stdout)
+            selectors = [
+                {"pointer": "/", "type": "text"},
+                {"pointer": "/a~1b/~0key/0", "type": "text"},
+                {"pointer": "/a~1b/~0key/1", "type": "boolean"},
+                {"pointer": "/a~1b/~0key/2", "type": "integer"},
+                {"pointer": "/é", "type": "boolean"},
+            ]
+            self.assertEqual(json.loads(run.stdout), {"version": 1, "fields": selectors, "truncated": False})
+            expected = dict(zip("abcde", ["another value", "private value", False, 0, True], strict=True))
+            spec = {
+                "version": 1, "name": "discovered",
+                "fields": {key: {**selector, "steps": []} for key, selector in zip(expected, selectors, strict=True)},
+                "examples": [{"id": "sample", "input": payload, "expected": expected}],
+            }
+            self.assertEqual(scaffold_webhook(spec)[1], 0)
+            for raw in (b"[]", b'{"x":1,"x":2}', b"\xff", b" " * (MAX_INPUT + 1)):
+                source.write_bytes(raw)
+                denied = subprocess.run(command, capture_output=True)
+                self.assertEqual(denied.returncode, 2)
+                self.assertEqual(denied.stdout, b"")
+
+    def test_inspect_webhook_reports_truncation_only_when_fields_remain(self):
+        for count, truncated in ((MAX_INSPECTED_FIELDS, False), (MAX_INSPECTED_FIELDS + 1, True)):
+            report = inspect_webhook(json.dumps({"array": [False] * count}))
+            self.assertEqual(len(report["fields"]), MAX_INSPECTED_FIELDS)
+            self.assertEqual(report["fields"][-1], {"pointer": f"/array/{MAX_INSPECTED_FIELDS - 1}", "type": "boolean"})
+            self.assertIs(report["truncated"], truncated)
+
     def test_exported_suite_detects_regressions_to_a_recompiled_workflow(self):
         with TemporaryDirectory() as temp:
             bundle = Path(temp) / "export"
