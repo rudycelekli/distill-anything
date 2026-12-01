@@ -9,6 +9,7 @@ from distillanything.custody import evaluate_protected, export_receipt, freeze, 
 from distillanything.economics import CATEGORIES
 from distillanything.ir import parse
 from distillanything.oracle import OracleDecision
+from distillanything.reference import validate_outcome
 from distillanything.runtime import Outcome
 from examples.benchmark import node, workflow
 
@@ -136,6 +137,32 @@ class CustodyTest(unittest.TestCase):
         self.assertEqual(report["variant_hashes"]["baseline"], "c" * 64)
         self.assertEqual(calls, [case["input"] for case in self.suite["cases"]])
         self.assertEqual(report["variant_hashes"]["original"], self.artifact["manifest"]["baseline_sha256"])
+
+    def test_outcome_validation_is_charged_to_verification_for_each_arm(self):
+        clock = 0
+
+        def reference(text):
+            nonlocal clock
+            clock += 10
+            return Outcome("ok", text.strip())
+
+        def validate(outcome):
+            nonlocal clock
+            clock += 40
+            validate_outcome(outcome)
+
+        lock = self._freeze(reference_sha256="c" * 64)
+        with (patch("distillanything.evaluate.perf_counter_ns", side_effect=lambda: clock),
+              patch("distillanything.evaluate.validate_outcome", side_effect=validate)):
+            report = self._evaluate(lock, reference=reference, reference_sha256="c" * 64)
+        for row in report["rows"]:
+            self.assertEqual(row["runs"]["baseline"]["samples_ns"], [10])
+            for arm in row["runs"].values():
+                self.assertEqual(arm["verification_samples_ns"], [40])
+
+        bad_reference = lambda text: {"status": "ok", "value": text.strip()}
+        with self.assertRaisesRegex(Invalid, "valid.*Outcome"):
+            self._evaluate(lock, reference=bad_reference, reference_sha256="c" * 64)
 
     def test_reviewer_decision_binds_ledger(self):
         report = self._evaluate()

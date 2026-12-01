@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Time baseline calls without outcome validation and verify the reference file type after opening.
+
 - Reproduce both release distribution files byte for byte on the same build environment.
 
 - Populate execution and verification cost observations from pinned timing rates.

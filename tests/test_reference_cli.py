@@ -1,6 +1,7 @@
 """Exercise reviewer-owned source through the custody command line."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -18,6 +19,16 @@ APPROVED = b"from distillanything.runtime import Outcome\ndef run(text): return 
 
 
 class ReviewerReferenceTest(unittest.TestCase):
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "requires POSIX named pipes")
+    def test_reference_reader_rejects_special_files(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "not_source.py"
+            os.mkfifo(path)
+            reply = subprocess.run([sys.executable, "-m", "distillanything.custody", "hash-reference", str(path)],
+                                   capture_output=True, timeout=5)
+            self.assertEqual(reply.returncode, 2)
+            self.assertIn("regular Python source file", json.loads(reply.stderr)["reason"])
+
     def test_raw_hash_commitment_precedes_any_source_execution(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "reference.py"

@@ -87,6 +87,9 @@ python -m distillanything.custody evaluate artifact.json "$PRIVATE/suite.json" "
 The reference hash covers the file's raw bytes. Record the entire dependency
 environment separately. The lock also pins the Python implementation and
 version, operating system, architecture, and Unicode database version.
+The evaluator times the call into each loaded arm. Structural checks on
+the returned outcome and the oracle run inside the separate verification
+timer. A malformed outcome aborts the run before a report is written.
 For references implemented as part of a larger reviewer-controlled harness,
 the SDK accepts a callable and a commitment from that harness.
 

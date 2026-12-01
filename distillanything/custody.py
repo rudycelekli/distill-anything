@@ -108,7 +108,7 @@ def evaluate_protected(artifact, suite, lock, *, lock_sha256, oracle=None,
         if lock["baseline_kind"] != "reviewer_reference":
             raise Invalid("reviewer reference was not declared when freezing the suite")
         reference_sha256 = policy["baseline_sha256"]
-        reference = load_reference(reference_path, reference_sha256)
+        reference = load_reference(reference_path, reference_sha256, validate=False)
     if lock["baseline_kind"] == "reviewer_reference":
         if not callable(reference) or reference_sha256 != policy["baseline_sha256"]:
             raise Invalid("supply the approved reviewer reference and its locked source commitment")

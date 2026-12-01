@@ -10,6 +10,7 @@ from time import perf_counter_ns
 
 from .codec import Invalid, digest, encode, fields, is_digest
 from .compiler import PASSES, compile_plan, compile_workflow
+from .reference import validate_outcome
 from .runtime import check_input, prepare, with_fallback
 
 METHOD = "paired-cluster-negative-incidence-v1"
@@ -196,10 +197,17 @@ def evaluate(artifact, suite, *, trace=None, repeats=7, direct=None, oracle=None
         for _ in range(repeats):
             random.shuffle(names)
             for name in names:
+                runner = variants[name]
                 start = perf_counter_ns()
-                outcome = variants[name](case["input"])
+                try:
+                    outcome = runner(case["input"])
+                except (Exception, SystemExit) as exc:
+                    if runner is reference or runner is direct:
+                        raise Invalid("reviewer reference failed during evaluation") from exc
+                    raise
                 durations[name].append(max(1, perf_counter_ns() - start))
                 score_started = perf_counter_ns()
+                validate_outcome(outcome)
                 if oracle is None:
                     decisions[name].append(_score(case, outcome))
                 else:
@@ -240,7 +248,7 @@ def evaluate(artifact, suite, *, trace=None, repeats=7, direct=None, oracle=None
             "variant_hashes": variant_hashes, "suite_sha256": suite_hash,
             "oracle": "exact fixture labels v1" if oracle is None else oracle.identity,
             "oracle_source_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-            "timing_scope": "single process, serial, randomized variant order, loaded artifacts",
+            "timing_scope": "single process, serial, randomized variant order, loaded arms, outcome validation excluded",
             "repeats": repeats,
             "host": {"machine": platform.machine(), "platform": platform.system(),
                      "python": platform.python_version()},
