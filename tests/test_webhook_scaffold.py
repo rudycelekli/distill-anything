@@ -17,6 +17,29 @@ SPEC = Path(__file__).resolve().parents[1] / "examples/workflows/webhook-scaffol
 
 
 class WebhookScaffoldTest(unittest.TestCase):
+    def test_profile_reports_conflicts_after_normalization_only_when_requested(self):
+        spec = {"version": 1, "name": "migration", "fields": {
+            "branch": {"pointer": "/current", "aliases": ["/old", "/older"], "steps": ["strip", "lower"]},
+        }, "examples": []}
+        rows = (b'{"current":" MAIN ","old":"main","older":"private_value"}\n'
+                b'{"current":"main","old":"private_value","older":false}\n'
+                b'{"old":" OLD ","older":"old"}\n'
+                b'{"current":null,"old":"valid"}\n{}\n')
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "spec.json"
+            write_new(path, spec)
+            command = [sys.executable, "-m", "distillanything", "profile-webhook", str(path)]
+            basic = subprocess.run(command, input=rows, capture_output=True)
+            audited = subprocess.run(command + ["--alias-conflicts"], input=rows, capture_output=True)
+            self.assertEqual((basic.returncode, audited.returncode), (3, 3))
+            self.assertNotIn(b"private_value", audited.stdout)
+            report = json.loads(audited.stdout)
+            branch = report["fields"]["branch"]
+            self.assertEqual(branch["matched_by_path"], [2, 1, 0])
+            self.assertEqual(branch.pop("conflicting_by_path"), [0, 1, 1])
+            self.assertEqual(branch.pop("shadowed_incompatible_by_path"), [0, 0, 1])
+            self.assertEqual(report, json.loads(basic.stdout))
+
     def test_aliases_preserve_priority_types_defaults_and_profile_coverage(self):
         from io import BytesIO
 

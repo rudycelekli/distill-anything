@@ -72,6 +72,8 @@ def _parser():
             command.add_argument("--rust-binary", help="opt in to a trusted local Rust worker executable")
         if name == "profile-webhook":
             command.add_argument("input", nargs="?", default="-", help="raw UTF-8 JSON Lines from a file or stdin")
+            command.add_argument("--alias-conflicts", action="store_true",
+                                 help="count shadowed paths with different outputs or invalid values")
         if name == "trial-report":
             command.add_argument("directory", help="directory containing artifact.json and suite.json")
         if name in ("compare-batch", "verify-batch-receipt"):
@@ -154,7 +156,7 @@ def _dispatch(args):
         spec = load(args.spec)
         source = nullcontext(sys.stdin.buffer) if args.input == "-" else Path(args.input).open("rb")
         with source as stream:
-            return profile_webhook(spec, stream)
+            return profile_webhook(spec, stream, alias_conflicts=args.alias_conflicts)
     if args.command in ("catalog", "try"):
         from .catalog import catalog, try_recipe
 

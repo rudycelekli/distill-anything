@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Detect conflicting or incompatible paths hidden by webhook alias precedence.
+
 - Verify distribution bytes and PyPI publisher signatures against an exact published release.
 
 - Report which webhook aliases are still in use across a sampled JSONL log.

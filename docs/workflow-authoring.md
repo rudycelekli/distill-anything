@@ -170,6 +170,14 @@ representative log and replay saved labels with `check-suite`. The path
 counts describe the sampled inputs. Include expected refusals in the
 saved labels so changes to incompatible paths are checked too.
 
+Add `--alias-conflicts` to inspect paths after the winner. For each path,
+`conflicting_by_path` counts different values after the configured
+normalization, and `shadowed_incompatible_by_path` counts values and
+traversals that would be refused if selected. Both arrays follow the
+same order as `matched_by_path`. These diagnostics omit values and leave
+the profile's readiness counts and exit code governed by the actual
+selector result.
+
 Each example supplies a unique `id`, an `input` object or raw JSON text,
 and an `expected` record with the declared type for every output key. Set
 `expected` to `null` to check an inconclusive result, such as a missing

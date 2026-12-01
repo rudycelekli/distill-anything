@@ -11,7 +11,7 @@ from .ir import (
     MAX_ARGUMENT_LENGTH, MAX_NODES, MAX_POINTERS, MAX_STEPS, STEPS, Node, Workflow, WorkflowValidationError,
     parse, pointer_tokens,
 )
-from .runtime import Outcome, _json_object, _resolve_pointer, check_input, execute
+from .runtime import TEXT_STEPS, Outcome, _json_object, _resolve_pointer, check_input, execute
 
 
 _FIELD_TYPES = {"text": ("json_text_at", str), "integer": ("json_integer_at", int),
@@ -144,7 +144,24 @@ def _workflow(name, mapping):
     return parse(Workflow(name, tuple(nodes), "result", "none").document())
 
 
-def profile_webhook(spec, source):
+def _record_shadowed_paths(payload, paths, expected_type, steps, selected, field):
+    index, winning_value = selected
+    for step in steps:
+        winning_value = step(winning_value)
+    for offset in range(index + 1, len(paths)):
+        try:
+            found, alternate = _resolve_pointer(payload, (paths[offset],), expected_type=expected_type)
+        except Invalid:
+            field["shadowed_incompatible_by_path"][offset] += 1
+            continue
+        if found is not None:
+            for step in steps:
+                alternate = step(alternate)
+            if alternate != winning_value:
+                field["conflicting_by_path"][offset] += 1
+
+
+def profile_webhook(spec, source, *, alias_conflicts=False):
     """Count selector outcomes over raw input lines without recording values."""
     workflow = _parse_spec(spec)
     counts = {key: dict.fromkeys(("matched", "defaulted", "missing", "incompatible"), 0)
@@ -156,7 +173,11 @@ def profile_webhook(spec, source):
         paths = (selector["pointer"], *selector.get("aliases", ()))
         if len(paths) > 1:
             counts[key]["matched_by_path"] = [0] * len(paths)
-        selectors.append((counts[key], tuple(map(pointer_tokens, paths)), expected_type, "default" in selector))
+            if alias_conflicts:
+                counts[key]["conflicting_by_path"] = [0] * len(paths)
+                counts[key]["shadowed_incompatible_by_path"] = [0] * len(paths)
+        steps = tuple(TEXT_STEPS[step] for step in selector["steps"]) if alias_conflicts else ()
+        selectors.append((counts[key], tuple(map(pointer_tokens, paths)), expected_type, "default" in selector, steps))
     report = {"version": 1, "workflow": workflow.name, "scope": "unlabeled selector coverage",
               "rows": 0, "invalid_inputs": 0, "ready": 0, "blocked": 0, "fields": counts}
 
@@ -166,9 +187,9 @@ def profile_webhook(spec, source):
         except Invalid:
             return Outcome("inconclusive")
         ready = True
-        for field, paths, expected_type, has_default in selectors:
+        for field, paths, expected_type, has_default, steps in selectors:
             try:
-                index, _ = _resolve_pointer(payload, paths, expected_type=expected_type)
+                index, value = _resolve_pointer(payload, paths, expected_type=expected_type)
             except Invalid:
                 field["incompatible"] += 1
                 ready = False
@@ -177,6 +198,8 @@ def profile_webhook(spec, source):
                     field["matched"] += 1
                     if "matched_by_path" in field:
                         field["matched_by_path"][index] += 1
+                        if alias_conflicts and index + 1 < len(paths):
+                            _record_shadowed_paths(payload, paths, expected_type, steps, (index, value), field)
                 elif has_default:
                     field["defaulted"] += 1
                 else:
