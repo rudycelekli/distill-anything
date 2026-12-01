@@ -74,11 +74,18 @@ def _json_pointer_value(value, tokens, default=None, *, expected_type=str):
     return value
 
 
-def _json_first_pointer_value(value, paths, default=None, *, expected_type=str):
-    for tokens in paths:
+def _resolve_pointer(value, paths, *, expected_type):
+    for index, tokens in enumerate(paths):
         found = _json_pointer_value(value, tokens, _MISSING_POINTER, expected_type=expected_type)
         if found is not _MISSING_POINTER:
-            return found
+            return index, found
+    return None, None
+
+
+def _json_first_pointer_value(value, paths, default=None, *, expected_type=str):
+    index, found = _resolve_pointer(value, paths, expected_type=expected_type)
+    if index is not None:
+        return found
     if default is not None:
         return default
     raise Invalid("JSON Pointer does not resolve")

@@ -11,7 +11,7 @@ from .ir import (
     MAX_ARGUMENT_LENGTH, MAX_NODES, MAX_POINTERS, MAX_STEPS, STEPS, Node, Workflow, WorkflowValidationError,
     parse, pointer_tokens,
 )
-from .runtime import Outcome, _json_first_pointer_value, _json_object, check_input, execute
+from .runtime import Outcome, _json_object, _resolve_pointer, check_input, execute
 
 
 _FIELD_TYPES = {"text": ("json_text_at", str), "integer": ("json_integer_at", int),
@@ -154,8 +154,9 @@ def profile_webhook(spec, source):
         selector = spec["fields"][key]
         expected_type = _FIELD_TYPES[selector.get("type", "text")][1]
         paths = (selector["pointer"], *selector.get("aliases", ()))
+        if len(paths) > 1:
+            counts[key]["matched_by_path"] = [0] * len(paths)
         selectors.append((counts[key], tuple(map(pointer_tokens, paths)), expected_type, "default" in selector))
-    missing = object()
     report = {"version": 1, "workflow": workflow.name, "scope": "unlabeled selector coverage",
               "rows": 0, "invalid_inputs": 0, "ready": 0, "blocked": 0, "fields": counts}
 
@@ -167,13 +168,15 @@ def profile_webhook(spec, source):
         ready = True
         for field, paths, expected_type, has_default in selectors:
             try:
-                value = _json_first_pointer_value(payload, paths, missing, expected_type=expected_type)
+                index, _ = _resolve_pointer(payload, paths, expected_type=expected_type)
             except Invalid:
                 field["incompatible"] += 1
                 ready = False
             else:
-                if value is not missing:
+                if index is not None:
                     field["matched"] += 1
+                    if "matched_by_path" in field:
+                        field["matched_by_path"][index] += 1
                 elif has_default:
                     field["defaulted"] += 1
                 else:

@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Report which webhook aliases are still in use across a sampled JSONL log.
+
 - Time baseline calls without outcome validation and verify the reference file type after opening.
 
 - Reproduce both release distribution files byte for byte on the same build environment.

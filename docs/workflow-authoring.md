@@ -158,8 +158,17 @@ regardless of which path supplies the value.
 ```
 
 Use up to 15 distinct aliases per field. The profiler counts a match at
-any supplied path as `matched`. Deploy a runtime that supports aliases
+any supplied path as `matched`. For fields with aliases, `matched_by_path`
+reports which path supplied each match, in order from the primary path
+through the listed aliases. The counts describe each field even when a
+different field blocks the row. Defaults and incompatible values have
+their own counters. Deploy a runtime that supports aliases
 when loading artifacts generated with this option.
+
+Before removing an alias, profile the proposed mapping over the same
+representative log and replay saved labels with `check-suite`. The path
+counts describe the sampled inputs. Include expected refusals in the
+saved labels so changes to incompatible paths are checked too.
 
 Each example supplies a unique `id`, an `input` object or raw JSON text,
 and an `expected` record with the declared type for every output key. Set

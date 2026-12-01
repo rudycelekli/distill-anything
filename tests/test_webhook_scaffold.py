@@ -50,6 +50,11 @@ class WebhookScaffoldTest(unittest.TestCase):
         self.assertEqual((coverage["ready"], coverage["blocked"], code), (3, 4, 3))
         self.assertEqual(coverage["fields"]["number"]["missing"], 1)
         self.assertEqual(coverage["fields"]["draft"]["incompatible"], 2)
+        self.assertEqual(coverage["fields"]["branch"]["matched_by_path"], [2, 2, 1])
+        self.assertEqual(coverage["fields"]["draft"]["matched_by_path"], [1, 1])
+        self.assertEqual(coverage["fields"]["number"]["matched_by_path"], [1, 4])
+        for field in coverage["fields"].values():
+            self.assertEqual(field["matched"], sum(field["matched_by_path"]))
         spec["fields"]["branch"]["aliases"] = ["/new/branch"]
         with self.assertRaisesRegex(Invalid, "duplicate JSON Pointer") as error:
             scaffold_webhook(spec)
