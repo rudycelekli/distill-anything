@@ -132,6 +132,7 @@ python -m examples.benchmark artifacts/reproduction
 - [Qualification and economics](docs/qualification.md)
 - [Verify Anything integration](docs/oracle.md)
 - [Upstream research](docs/upstream-research.md)
+- [Research on verified workflow optimization](docs/verified-optimization-research.md)
 - [Acceptance and release status](docs/acceptance.md)
 - [Release verification and publishing](docs/releases.md)
 - [Contributing](CONTRIBUTING.md)

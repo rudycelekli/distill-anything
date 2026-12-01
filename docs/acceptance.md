@@ -46,7 +46,7 @@ maintenance costs in this comparison.
 | D-08 Trace ingestion | Operation identities, dependency commitments, duration and zero external spend | Provider, model and richer state adapters |
 | D-09 IR | Twenty round trips; typed pure DAG and bounded fallback | Branches, effectful nodes, retries and opaque operation preservation |
 | D-10 Optimizations | Extract, deduplicate and fuse with differential tests and cumulative ablations | Individual measured ablations over independently sourced workflows |
-| D-11 Backends | Portable interpreted Python workflow artifacts | Small-model or hybrid, plus native target if warranted |
+| D-11 Backends | Portable Python runtime and opt-in Rust batch preview for line normalization | Independent qualification for additional workloads and backends |
 | D-12 Fallback | One attempt with the embedded baseline, explicit inconclusive result | Provider outages, cancellation, partial external state and retries |
 | D-13 Deployment | Versioned artifact, qualification CLI, SDK, MCP, skill, GitHub CI | Placement of accepted artifacts and independent authorization |
 | D-14 Cost accounting | Exact arithmetic, failed cases in numerator, null at zero acceptances | Real, attributed ledger and provenance |
@@ -66,9 +66,10 @@ maintenance costs in this comparison.
 - Gates C and D require protected real workloads, independent reproductions,
   a qualified additional backend and adoption evidence.
 
-Source is distributed under MIT. The open-source repository carries no cost
-qualification, package registry publication, or production deployment.
-[Source on GitHub](https://github.com/rudycelekli/distill-anything)
+Source is distributed under MIT. The public Python alpha is available on PyPI.
+Independent cost qualification and production deployment remain open.
+[Source on GitHub](https://github.com/rudycelekli/distill-anything) ·
+[PyPI alpha](https://pypi.org/project/distill-anything-workflows/0.5.0a5/)
 
 ## Public workload results for 0.2.0
 

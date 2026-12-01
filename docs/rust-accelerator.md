@@ -9,9 +9,7 @@ contract, refusal reasons, and atomic output publication.
 ## Download the preview
 
 The [hosted verification run](https://github.com/rudycelekli/distill-anything/actions/runs/46573640457)
-has preview artifacts for Linux x64 and Windows x64. The macOS arm64
-artifact will appear there after its hosted job completes. The source
-build below is available on macOS now. Each artifact
+has preview artifacts for Linux x64, macOS arm64, and Windows x64. Each artifact
 contains the wheel, worker, source commit, and SHA-256 checksums. GitHub
 requires sign-in for artifact downloads. Verify the hashes, install the
 downloaded wheel in a fresh environment, and use the downloaded worker path

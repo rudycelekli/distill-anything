@@ -1,7 +1,7 @@
 # Rust accelerator results
 
 The verified Python and Rust batch paths produced byte-identical canonical
-JSONL on Linux, macOS, and Windows. GitHub Actions passed the parity suite on Linux and Windows. macOS arm64 passed in local clean-wheel tests while the hosted macOS jobs remained queued. All three platforms were tested with Python 3.11 and 3.15.
+JSONL on Linux, macOS, and Windows. GitHub Actions ran the parity suite on Python 3.11 and 3.15 on each platform.
 
 The parity suite exercised Unicode whitespace and
 escaping, malformed JSON and UTF-8, size limits, refusal recovery, stdout
@@ -16,7 +16,7 @@ Median records per second, 32,768 accepted records per round.
 | Runner | Python engine | Rust engine | Rust speedup | Direct stdlib | Direct `orjson` |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Linux x64 | 64,420 | 340,612 | 5.29× | 192,518 | 300,035 |
-| macOS arm64 (local) | 79,818 | 190,765 | 2.39× | 175,750 | 218,878 |
+| macOS arm64 | 64,773 | 216,604 | 3.34× | 185,922 | 265,577 |
 | Windows x64 | 66,800 | 236,046 | 3.53× | 170,357 | 126,769 |
 
 ## Mixed JSONL
@@ -28,7 +28,7 @@ file and returned exit code 3.
 | Runner | Python engine | Rust engine | Rust speedup |
 | --- | ---: | ---: | ---: |
 | Linux x64 | 46,943 | 233,795 | 4.98× |
-| macOS arm64 (local) | 75,109 | 168,171 | 2.24× |
+| macOS arm64 | 79,925 | 253,322 | 3.17× |
 | Windows x64 | 68,300 | 203,816 | 2.98× |
 
 ## Method and scope
@@ -61,5 +61,6 @@ python -m examples.rust_batch_benchmark rust-batch-benchmark.json --installed --
 ```
 
 - [Linux x64 raw timings](../results/runtime/rust-batch-linux-7d598df.json)
-- [macOS arm64 (local) raw timings](../results/runtime/rust-batch-macos-local-7d598df.json)
+- [macOS arm64 raw timings](../results/runtime/rust-batch-macos-7d598df.json)
 - [Windows x64 raw timings](../results/runtime/rust-batch-windows-7d598df.json)
+- [Supplemental local macOS arm64 raw timings](../results/runtime/rust-batch-macos-local-7d598df.json)
