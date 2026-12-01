@@ -85,7 +85,7 @@ jobs:
       - run: distill run artifacts/ci/ticket_extraction/artifact.json artifacts/ci/ticket_extraction/input.json
       - run: distill rollback artifacts/ci/ticket_extraction/artifact.json artifacts/ci/ticket_extraction/input.json
       - run: python -m pip install '.[mcp]'
-      - run: python -m examples.mcp_smoke
+      - run: python -I examples/mcp_smoke.py
       - name: Reproduce the wheel and source archive
         if: matrix.python == '3.14' && github.event_name != 'workflow_dispatch'
         run: |

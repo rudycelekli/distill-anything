@@ -27,6 +27,8 @@ across Linux, macOS, and Windows with Python 3.11, 3.14, and 3.15. They
 exercise the demo, recipe contribution, webhook scaffold, regression
 check, and trial report outside the source checkout. They also check
 p95 export and report-bound cost observations using a synthetic suite.
+After the offline checks, each job installs the `mcp` extra from the same
+hash-pinned wheel and exercises the server over stdio in isolated mode.
 
 ```sh
 gh workflow run release-candidate.yml --ref main -f commit="$RELEASE_COMMIT"

@@ -82,7 +82,7 @@ jobs:
         with:
           name: candidate-distributions
           path: ${{ runner.temp }}/distributions
-      - name: Install the exact candidate and run the offline smoke checks
+      - name: Verify core and MCP from the exact candidate wheel
         shell: python
         working-directory: ${{ runner.temp }}
         env:
@@ -110,3 +110,6 @@ jobs:
           subprocess.run([sys.executable, "-m", "pip", "install", "--no-index", "--no-deps", str(wheel)], check=True)
           subprocess.run([sys.executable, "-I", repo / "scripts/smoke_installed_wheel.py", repo,
                           "--expected-version", version], check=True)
+          mcp_wheel = f"distill-anything-workflows[mcp] @ {wheel.resolve().as_uri()}#sha256={os.environ['WHEEL_SHA256']}"
+          subprocess.run([sys.executable, "-m", "pip", "install", mcp_wheel], check=True)
+          subprocess.run([sys.executable, "-I", repo / "examples/mcp_smoke.py"], check=True)

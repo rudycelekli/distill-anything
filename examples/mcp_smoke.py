@@ -3,19 +3,21 @@ import asyncio
 import json
 import sys
 from contextlib import AsyncExitStack
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from distillanything.codec import digest
+from distillanything.codec import digest, load
 from distillanything.compiler import compile_workflow
+from distillanything.ir import parse
 from distillanything.runtime import capture
-from examples.benchmark import workflow
 
 
 async def main():
-    source = workflow("text_normalization")
+    fixture = Path(__file__).resolve().with_name("workflows") / "normalize-lines.workflow.json"
+    source = parse(load(fixture))
     text = " A\r\nB\r"
     artifact = compile_workflow(source, capture(source, text))
     async with AsyncExitStack() as stack:
