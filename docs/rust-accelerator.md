@@ -73,3 +73,9 @@ exit code 4 and records the differing hashes without choosing a timing
 winner. This checks parity with the Python runtime on the supplied file.
 Independent labels and cost evidence are required for qualification.
 [Qualification](qualification.md)
+
+On one macOS arm64 development run, the three-row sample was nearly tied.
+Repeating the same sample to 32,769 rows gave median cold CLI times of
+607 ms for Python and 232 ms for Rust. Both comparisons matched every
+output byte. [Three-row receipt](../results/runtime/compare-batch-small.json)
+· [32,769-row receipt](../results/runtime/compare-batch-large.json)

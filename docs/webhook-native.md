@@ -68,3 +68,35 @@ python -m experiments.webhook_native artifacts/webhook \
 ```
 
 [Cross-platform parity checks](https://github.com/rudycelekli/distill-anything/actions/runs/46590316756)
+
+## In-process PyO3 research wheel
+
+The optional extension and subprocess worker share one parser module. On
+128 public development records, their outputs and the direct Python
+control matched on every timed round. All nine authored contract cases
+passed. The published comparison ran on macOS arm64 with CPython 3.14.4.
+
+| Backend | Median batch | p95 of per-case medians |
+| --- | ---: | ---: |
+| Direct Python | 15.907 ms | 186.000 µs |
+| Rust subprocess with Python fallback | 6.898 ms | 91.458 µs |
+| In-process Rust with Python fallback | 4.827 ms | 57.500 µs |
+
+The in-process path reduced batch time by 30.0% and p95 by 37.1% against
+the Rust worker. Timing is warm and describes the existing development
+sample. The optional wheel built, installed, and passed the contract tests
+on Linux, macOS, and Windows. Production qualification still needs fresh
+holdout measurements. A native failure inside an extension shares the
+Python process. The subprocess provides a separate process boundary.
+[Raw development timings](../results/webhook/pyo3-development.json)
+· [Hosted wheel checks](https://github.com/rudycelekli/distill-anything/actions/runs/46681648027)
+· [Wheel build instructions](../experiments/native-webhook-py/README.md)
+
+After building and installing the optional wheel and worker, replay the
+development benchmark from the repository root.
+
+```sh
+python -m experiments.webhook_extension_probe artifacts/webhook \
+  experiments/native-webhook/target/release/distill-webhook-worker \
+  artifacts/webhook/extension-replay.json
+```
