@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Allow explicit text defaults for absent webhook fields and array entries
+  while preserving refusals for wrong types and invalid JSON.
+
 - Run compiled workflows directly on webhook JSONL or plain-text streams
   with `run-batch --input-format raw`.
 

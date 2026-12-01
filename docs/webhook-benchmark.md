@@ -183,3 +183,20 @@ records. It supplies conformance evidence for the input format.
 | --- | --- |
 | Selected records and labels | `03f74d5070805f315c5545a60deee03a2809f8e1a8de8825be25a4b356335671` |
 | Complete output JSONL bytes in both modes | `16ffe8dbaa41aea6517869145d11729c58ccbc4233ebe01d24868efc83fae86c` |
+
+## Optional field conformance
+
+The scaffold and raw batch CLI matched a direct Python check on 512
+public pull-request events. The workflow extracted
+`/payload/pull_request/labels/0/name`, stripped whitespace, and lowercased
+the result. It returned the explicit default `unlabeled` for 312 events
+with no label and used the supplied label in the remaining 200.
+
+The replay took the first 512 eligible events in archive order from
+`2025-06-02-14.json.gz` (SHA-256
+`fe1962910a3ad13ca85f3d7582c40a1db93c28dbaf235905186b28dd778acc1a`).
+Eligible events were `PullRequestEvent` records within the UTF-8 byte
+budget with a pull-request object and a labels array that was absent,
+empty, or began with a text label name. This is a public conformance
+sample from an archive used in earlier experiments.
+[Archive retrieval](webhook-native.md)

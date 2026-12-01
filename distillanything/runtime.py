@@ -51,17 +51,22 @@ def _text_field(record, name):
     return value
 
 
-def _json_pointer_text(value, tokens):
+def _json_pointer_text(value, tokens, default=None):
     for token in tokens:
-        if type(value) is dict and token in value:
-            value = value[token]
+        if type(value) is dict:
+            if token in value:
+                value = value[token]
+                continue
         elif type(value) is list and _ARRAY_INDEX.fullmatch(token) is not None:
             index = int(token)
-            if index >= len(value):
-                raise Invalid("JSON Pointer does not resolve")
-            value = value[index]
+            if index < len(value):
+                value = value[index]
+                continue
         else:
             raise Invalid("JSON Pointer does not resolve")
+        if default is not None:
+            return default
+        raise Invalid("JSON Pointer does not resolve")
     if type(value) is not str:
         raise Invalid("JSON Pointer must resolve to text")
     return value
@@ -74,7 +79,7 @@ def _operate(node, values):
     if node.op == "text_field":
         return _text_field(value, node.config[0])
     if node.op == "json_text_at":
-        return _json_pointer_text(value, pointer_tokens(node.config[0]))
+        return _json_pointer_text(value, pointer_tokens(node.config[0]), *node.config[1:])
     if node.op == "bundle":
         return {key: values[arg] for key, arg in zip(node.config, node.args, strict=True)}
     for step in node.config:
@@ -143,7 +148,8 @@ def _bind(node, indexes):
         return lambda slots: _text_field(slots[position], key)
     if node.op == "json_text_at":
         tokens = pointer_tokens(node.config[0])
-        return lambda slots: _json_pointer_text(slots[position], tokens)
+        default = node.config[1] if len(node.config) == 2 else None
+        return lambda slots: _json_pointer_text(slots[position], tokens, default)
     if node.op == "bundle":
         pairs = tuple(zip(node.config, args, strict=True))
         return lambda slots: {key: slots[index] for key, index in pairs}

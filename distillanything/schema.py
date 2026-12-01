@@ -8,8 +8,8 @@ def workflow_schema():
     configs = {
         "json_object": {"maxItems": 0},
         "text_field": {"minItems": 1, "maxItems": 1, "items": {"minLength": 1}},
-        "json_text_at": {"minItems": 1, "maxItems": 1,
-                         "items": {"pattern": r"^/(?:[^~]|~[01])*(?![\s\S])"}},
+        "json_text_at": {"minItems": 1, "maxItems": 2,
+                         "prefixItems": [{"pattern": r"^/(?:[^~]|~[01])*(?![\s\S])"}]},
         "string_steps": {"minItems": 1, "maxItems": MAX_STEPS, "items": {"enum": sorted(STEPS)}},
         "bundle": {"minItems": 1, "uniqueItems": True, "items": {"minLength": 1}},
     }

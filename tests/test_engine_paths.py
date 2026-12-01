@@ -18,6 +18,31 @@ def pointer_graph(path, *, observed=False, fallback="none"):
 
 
 class JsonPointerTest(unittest.TestCase):
+    def test_default_applies_to_absence_only_even_after_compilation(self):
+        graph = pointer_graph("/array/0/name", observed=True)
+        graph["nodes"][1]["config"].append("")
+        workflow = parse(graph)
+        trace = capture(workflow, '{"array":[]}')
+        compiled = prepare_artifact(compile_workflow(workflow, trace), trace=trace)
+        cases = [
+            ('{}', "ok", ""),
+            ('{"array":[]}', "ok", ""),
+            ('{"array":[{}]}', "ok", ""),
+            ('{"array":[{"name":" existing "}] }', "ok", " existing "),
+            ('{"array":[{"name":null}]}', "inconclusive", None),
+            ('{"array":[{"name":3}]}', "inconclusive", None),
+            ('{"array":[null]}', "inconclusive", None),
+            ('{"array":null}', "inconclusive", None),
+            ('{"array":[], "bad":1, "bad":2}', "inconclusive", None),
+        ]
+        for payload, status, value in cases:
+            with self.subTest(payload=payload):
+                interpreted = execute(workflow, payload)
+                self.assertEqual(compiled(payload), interpreted)
+                self.assertEqual((interpreted.status, interpreted.value), (status, value))
+        graph["nodes"][1]["config"] = ["/array/01", "fallback"]
+        self.assertEqual(execute(parse(graph), '{"array":[]}').status, "inconclusive")
+
     def test_prepared_interpreted_and_traced_paths_agree(self):
         examples = [
             ("/extra/info/0/priority", {"extra": {"info": [{"priority": "High"}]}}, "High"),

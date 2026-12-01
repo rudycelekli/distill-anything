@@ -104,13 +104,13 @@ jobs:
               spec = source / "examples/workflows/webhook-scaffold.json"
               subprocess.run([cli, "scaffold-webhook", str(spec), "--output-dir", str(scaffold)], check=True)
               checked = json.loads((scaffold / "checks.json").read_bytes())
-              assert checked["status"] == "match" and len(checked["checks"]) == 2
+              assert checked["status"] == "match" and len(checked["checks"]) == 3
               subprocess.run([cli, "verify", str(scaffold / "artifact.json"),
                               "--artifact-sha256", checked["artifact_sha256"]], check=True)
-              event = b'{"repository":{"full_name":"acme/widgets"},"issue":{"labels":[{"name":"  BUG  "}]}}\n'
+              event = b'{"repository":{"full_name":"acme/widgets"},"issue":{"labels":[]}}\n'
               replay = subprocess.run([cli, "run-batch", str(scaffold / "artifact.json"), "--input-format", "raw"],
                                       input=event, capture_output=True, check=True)
-              assert json.loads(replay.stdout)["value"] == {"repository": "acme/widgets", "label": "bug"}
+              assert json.loads(replay.stdout)["value"] == {"repository": "acme/widgets", "label": "unlabeled"}
       - run: python -m unittest discover -s tests -v
       - run: python -m examples.reviewer artifacts/reviewer-rehearsal
       - run: python -m examples.benchmark artifacts/ci --repeats 3

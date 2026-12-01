@@ -28,8 +28,9 @@ class WebhookScaffoldTest(unittest.TestCase):
             self.assertEqual({case["split"] for case in suite["cases"]}, {"development"})
             runner = prepare_artifact(load(target / "artifact.json"), expected_sha256=report["artifact_sha256"])
             results = [runner(json.loads(line)) for line in (target / "inputs.jsonl").read_bytes().splitlines()]
-            self.assertEqual([item.status for item in results], ["ok", "inconclusive"])
+            self.assertEqual([item.status for item in results], ["ok", "ok", "inconclusive"])
             self.assertEqual(results[0].value, {"label": "bug", "repository": "acme/widgets"})
+            self.assertEqual(results[1].value, {"label": "unlabeled", "repository": "acme/widgets"})
             self.assertEqual(load(target / "workflow.json")["name"], "issue_webhook")
             with self.assertRaises(FileExistsError):
                 scaffold_webhook(load(SPEC), target)
@@ -59,4 +60,12 @@ class WebhookScaffoldTest(unittest.TestCase):
         self.assertEqual(scaffold_webhook(spec)[1], 0)
         spec["fields"]["tag"]["pointer"] = "/a~2b"
         with self.assertRaisesRegex(Invalid, "invalid JSON Pointer"):
+            scaffold_webhook(spec)
+
+    def test_defaults_are_validated_and_normalized(self):
+        spec = load(SPEC)
+        spec["fields"]["label"]["default"] = "  UNLABELED  "
+        self.assertEqual(scaffold_webhook(spec)[1], 0)
+        spec["fields"]["label"]["default"] = None
+        with self.assertRaisesRegex(Invalid, "invalid text default"):
             scaffold_webhook(spec)

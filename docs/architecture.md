@@ -30,7 +30,7 @@ flowchart LR
 | --- | --- | --- |
 | `json_object` | text → record | Empty. Requires an object, unique keys, finite numbers, and JSON depth ≤64. |
 | `text_field` | record → text | One required field name. Empty string values are legal. |
-| `json_text_at` | record → text | One non-root JSON Pointer through objects and arrays. Missing and non-text values are inconclusive. |
+| `json_text_at` | record → text | One non-root JSON Pointer through objects and arrays, followed by an optional text default for absent keys or out-of-range indices. Present non-text values and invalid traversal are inconclusive. |
 | `string_steps` | text → text | 1–16 ordered steps. Strip Unicode whitespace, lowercase, normalize Unicode NFC, or convert CRLF and CR to LF. |
 | `bundle` | text values → record | One distinct key per ordered input. |
 

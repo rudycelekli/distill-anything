@@ -53,7 +53,9 @@ Use `json_text_at` when a field is nested inside an object or array. For
 example, `/payload/tickets/0/priority` selects the first ticket's priority.
 Use `~1` for a slash in an object key and `~0` for a literal tilde. Array
 indices are zero-based and use canonical decimal notation. Empty string
-values are valid. Missing paths and non-string values are inconclusive.
+values are valid. Missing paths are inconclusive unless the operation's
+`config` contains a second string as a default. A present non-string value
+or invalid traversal remains inconclusive.
 [JSON Pointer specification](https://www.rfc-editor.org/rfc/rfc6901.html)
 
 The [ticket webhook example](../examples/workflows/ticket-webhook.workflow.json)
@@ -90,7 +92,12 @@ The spec has `version: 1`, a workflow `name` in lowercase snake case,
 `fields`, and `examples`. Each field names an output key and declares a
 non-root JSON `pointer` and an ordered `steps` array. Supported steps are
 `strip`, `lower`, `nfc`, and `line_endings`. Use an empty array to preserve
-the extracted text. Every mapped field is required and must select text.
+the extracted text. A selector can also declare a text `default` of up to
+128 characters, including an empty string. The default is used when an
+object key is absent or a canonical array index is out of range. The same
+normalization steps apply to extracted text and defaults. Present nulls,
+non-text values, and traversal through a scalar still produce an
+inconclusive result.
 
 Each example supplies a unique `id`, an `input` object or raw JSON text,
 and an `expected` record with one string per mapped output key. Set
@@ -103,7 +110,7 @@ differing output fields without printing payloads or values. Invalid specs
 exit with code 2. An export creates a new directory
 with `workflow.json`, `artifact.json`, `checks.json`, `inputs.jsonl`,
 and `suite.json`. The sample batch above exits with code 3 because its
-second row is an expected refusal. Keep exported inputs and labels private
+third row is an expected refusal. Keep exported inputs and labels private
 when they contain private data. Use separately controlled examples for
 holdout evaluation. Scaffold checks cover development examples only.
 

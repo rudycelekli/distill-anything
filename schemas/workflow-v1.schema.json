@@ -157,10 +157,12 @@
             "properties": {
               "config": {
                 "minItems": 1,
-                "maxItems": 1,
-                "items": {
-                  "pattern": "^/(?:[^~]|~[01])*(?![\\s\\S])"
-                }
+                "maxItems": 2,
+                "prefixItems": [
+                  {
+                    "pattern": "^/(?:[^~]|~[01])*(?![\\s\\S])"
+                  }
+                ]
               },
               "args": {
                 "maxItems": 1

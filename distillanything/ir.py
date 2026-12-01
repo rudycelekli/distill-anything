@@ -112,8 +112,9 @@ def parse(value):
         if op == "text_field" and (len(config) != 1 or not config[0]):
             raise WorkflowValidationError("text field requires one key", pointer + "/config")
         if op == "json_text_at":
-            if len(config) != 1:
-                raise WorkflowValidationError("json_text_at requires one JSON Pointer", pointer + "/config")
+            if len(config) not in (1, 2):
+                raise WorkflowValidationError("json_text_at requires a JSON Pointer and optional text default",
+                                              pointer + "/config")
             try:
                 pointer_tokens(config[0])
             except Invalid as exc:

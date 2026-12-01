@@ -3,7 +3,7 @@
   "name": "issue_webhook",
   "fields": {
     "repository": {"pointer": "/repository/full_name", "steps": []},
-    "label": {"pointer": "/issue/labels/0/name", "steps": ["strip", "lower"]}
+    "label": {"pointer": "/issue/labels/0/name", "steps": ["strip", "lower"], "default": "unlabeled"}
   },
   "examples": [
     {
@@ -14,6 +14,11 @@
     {
       "id": "unlabeled_issue",
       "input": {"repository": {"full_name": "acme/widgets"}, "issue": {"labels": []}},
+      "expected": {"repository": "acme/widgets", "label": "unlabeled"}
+    },
+    {
+      "id": "invalid_label",
+      "input": {"repository": {"full_name": "acme/widgets"}, "issue": {"labels": [{"name": 7}]}},
       "expected": null
     }
   ]

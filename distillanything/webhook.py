@@ -17,8 +17,12 @@ def _workflow(name, mapping):
     for index, (key, selector) in enumerate(sorted(mapping.items())):
         if not 1 <= len(key) <= MAX_ARGUMENT_LENGTH:
             raise Invalid("output key length is outside the workflow limit")
-        fields(selector, "pointer steps")
+        has_default = type(selector) is dict and "default" in selector
+        fields(selector, "pointer steps default" if has_default else "pointer steps")
         pointer, steps = selector["pointer"], selector["steps"]
+        default = selector.get("default")
+        if has_default and (type(default) is not str or len(default) > MAX_ARGUMENT_LENGTH):
+            raise Invalid(f"invalid text default for output key {key!r}")
         if type(pointer) is not str or len(pointer) > MAX_ARGUMENT_LENGTH:
             raise Invalid(f"invalid JSON Pointer for output key {key!r}")
         try:
@@ -29,7 +33,8 @@ def _workflow(name, mapping):
                 or any(type(step) is not str or step not in STEPS for step in steps)):
             raise Invalid(f"invalid normalization steps for output key {key!r}")
         output = f"field_{index}"
-        nodes.append(Node(output, "json_text_at", ("source",), (pointer,)))
+        config = (pointer, default) if has_default else (pointer,)
+        nodes.append(Node(output, "json_text_at", ("source",), config))
         if steps:
             normalized = f"normalized_{index}"
             nodes.append(Node(normalized, "string_steps", (output,), tuple(steps)))
