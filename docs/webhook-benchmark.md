@@ -113,7 +113,8 @@ Its labels and results are separate from the archive timings and holdout.
 
 ## Reproduce
 
-Use Python 3.14.4 on macOS arm64 to replay the frozen comparison. The two
+Use Python 3.14.4 on macOS arm64 from commit `75444e8` to replay the
+original comparison with the measured codec version. The two
 compressed archives total about 312 MiB. The runner checks the development
 selection commitment and emits only measurements and commitments.
 

@@ -113,6 +113,22 @@ class CompilerTest(unittest.TestCase):
         for text in ("a" * 65_537, "\ud800"):
             self.assertEqual(run(self.artifact, text).status, "inconclusive")
 
+    def test_codec_counts_scalar_and_empty_children_at_depth_limit(self):
+        for raw in ("0", "[]", "{}"):
+            self.assertEqual(encode(decode(raw, max_depth=0)), raw.encode())
+        for raw in ("[0]", "[[]]", '{"x":{}}'):
+            with self.assertRaises(Invalid):
+                decode(raw, max_depth=0)
+            self.assertEqual(encode(decode(raw, max_depth=1)), raw.encode())
+
+    def test_codec_preserves_string_and_byte_encoding_rules(self):
+        self.assertEqual(decode(' \t {"x":"é"}\r\n'), {"x": "é"})
+        for encoding in ("utf-8-sig", "utf-16", "utf-32"):
+            self.assertEqual(decode('{"x":"é"}'.encode(encoding)), {"x": "é"})
+        for raw in ('\ufeff{"x":"é"}', '{"a":1,"\\u0061":2}', "[1e9999]", "[NaN]"):
+            with self.assertRaisesRegex(Invalid, "invalid JSON"):
+                decode(raw)
+
 
 class EvaluationTest(unittest.TestCase):
     def setUp(self):

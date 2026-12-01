@@ -6,6 +6,7 @@ import math
 import os
 from contextlib import contextmanager
 from pathlib import Path
+from threading import local
 
 MAX_DOCUMENT = 2_000_000
 MAX_REPORT = 64_000_000
@@ -44,11 +45,9 @@ def digest(value):
 
 
 def _pairs(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise Invalid("duplicate JSON member")
-        result[key] = value
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise Invalid("duplicate JSON member")
     return result
 
 
@@ -59,19 +58,37 @@ def _float(token):
     return value
 
 
+_decoder_state = local()
+
+
 def decode(raw, *, max_depth=64):
     try:
-        value = json.loads(raw, object_pairs_hook=_pairs, parse_float=_float,
-                           parse_constant=_float)
+        if type(raw) is str:
+            # The scanner owns a mutable key memo. Keep it private to its thread.
+            decoder = getattr(_decoder_state, "decoder", None)
+            if decoder is None:
+                decoder = json.JSONDecoder(object_pairs_hook=_pairs, parse_float=_float,
+                                           parse_constant=_float)
+                _decoder_state.decoder = decoder
+            value = decoder.decode(raw)
+        else:
+            # Preserve the standard decoder's byte-encoding and BOM detection.
+            value = json.loads(raw, object_pairs_hook=_pairs, parse_float=_float,
+                               parse_constant=_float)
+        if 0 > max_depth:
+            raise Invalid("JSON nesting exceeds the depth limit")
         pending = [(value, 0)]
         while pending:
             item, depth = pending.pop()
-            if depth > max_depth:
+            kind = type(item)
+            if kind not in (list, dict) or not item:
+                continue
+            child_depth = depth + 1
+            # A child crosses the limit even when it is a scalar or empty container.
+            if child_depth > max_depth:
                 raise Invalid("JSON nesting exceeds the depth limit")
-            if type(item) is list:
-                pending.extend((child, depth + 1) for child in item)
-            elif type(item) is dict:
-                pending.extend((child, depth + 1) for child in item.values())
+            children = item if kind is list else item.values()
+            pending.extend((child, child_depth) for child in children if type(child) in (list, dict))
         return value
     except (ValueError, UnicodeError, RecursionError) as exc:
         raise Invalid("invalid JSON") from exc
