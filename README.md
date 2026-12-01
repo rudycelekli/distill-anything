@@ -47,6 +47,7 @@ direct Python had lower prepared latency in all six comparisons. Both
 reports include replay instructions and measurement limits.
 [Public workload results](docs/public-workload-results.md) ·
 [Cross-platform runtime results](docs/runtime-results.md) ·
+[Public nested webhook holdout](docs/webhook-benchmark.md) ·
 [Rust JSONL probe](docs/rust-line-probe.md)
 
 ## Try it from a checkout

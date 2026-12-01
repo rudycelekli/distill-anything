@@ -1,5 +1,35 @@
 # Public nested webhook benchmark
 
+Both implementations matched all 512 expected holdout outputs on all nine
+measured rounds. The preselected direct implementation had lower primary
+p95 latency. Fully loaded cost is unresolved. [Raw holdout report](../results/webhook/holdout.json)
+
+| Measure | Direct Python | Compiled Distill |
+| --- | ---: | ---: |
+| Exact holdout cases | 512 / 512 | 512 / 512 |
+| p95 of per-case warm medians, primary | 305.292 µs | 324.959 µs |
+| Pooled warm p95 across calls | 809.375 µs | 514.583 µs |
+| Setup for the timed run | 0.006 ms | 1.793 ms |
+| Batched execution, nine rounds | 1.631 s | 2.122 s |
+| Batch verification, nine rounds | 1.340 ms | 1.310 ms |
+| Reference cost per million accepted results | $0.366 | $0.477 |
+
+The compiled path was 6.4% slower on the chosen p95 measure and took
+30.1% longer in batched execution. The pooled tail favored the compiled
+path in this run. The two p95 measures summarize different populations.
+Timing used one macOS arm64 host with CPython 3.14.4. These results
+support keeping direct Python for this workflow.
+
+The cost row multiplies measured setup, execution, and verification
+time by GitHub's $0.062/minute macOS list rate, prorated continuously.
+It is a comparison on the local timing data and excludes invoicing
+and billing granularity, archive ingestion, transport, labor, and
+maintenance. No approved receipts were available for these costs.
+Both fully loaded totals remain unset, so this run cannot qualify
+economic savings. [GitHub runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)
+
+## Contract
+
 The task is to extract the pull request's base branch from
 `/payload/pull_request/base/ref`, trim whitespace, and lowercase the result.
 The input contract preserves Distill's strict JSON behavior, including
@@ -24,12 +54,25 @@ provides the expected branch string. The public corpus permits reproduction.
 A separately controlled protected dataset and independent review are
 additional promotion requirements.
 
+The development p95 values were 291.292 µs for the bound strict decoder
+with a container-only depth walk, 317.542 µs for the conservative depth
+shortcut, and 330.500 µs for fixed indexing with the shared decoder.
+All three passed the nine authored contract checks and all 128 development
+labels. The fastest eligible control from this set was selected before the
+holdout. [Raw development report](../results/webhook/development.json)
+
 The frozen manifest pins the development report, sampled artifact,
 benchmark source, winning direct baseline, and a drand round that is
 scheduled after the manifest is pushed. The sampler ranks holdout
 repositories and their events using randomness from that round. The
 archive timestamps predate the freeze. No source rows, repository IDs,
 branch names, or labels are published with the results.
+
+The GitHub freeze commit was visible before drand quicknet round
+34432502 was scheduled. The runner confirmed the round using two or
+more agreeing relays and the signature hash. A separate BLS verification
+with the pinned drand client matched the reported signature and randomness.
+[Frozen commit](https://github.com/rudycelekli/distill-anything/commit/d55f1adfbf80cf60a64139f99196340e1c991416)
 
 ## Measurement
 
@@ -50,3 +93,31 @@ branch names, or labels are published with the results.
   Evaluate fully loaded cost per accept with attributed compute, verification,
   operator review, and allocated development and maintenance receipts.
   Preserve unknown components as unknown. [Cost measurement](cost-measurement.md)
+
+## Open-source webhook body examples
+
+A separate conformance run passed all 28 pull-request payload examples
+in the MIT-licensed Octokit Webhooks repository at commit `aa80c24`.
+These fixtures contain the bare HTTP webhook body shape, where the path
+is `/pull_request/base/ref`. The run checks payload compatibility.
+Its labels and results are separate from the archive timings and holdout.
+[Pinned Octokit examples](https://github.com/octokit/webhooks/tree/aa80c24a3f55354465b8b1438d33dd5602956d0d/payload-examples/api.github.com/pull_request)
+· [Conformance checksums](../results/webhook/octokit.json)
+
+## Reproduce
+
+Use Python 3.14.4 on macOS arm64 to replay the frozen comparison. The two
+compressed archives total about 312 MiB. The runner checks the development
+selection commitment and emits only measurements and commitments.
+
+```sh
+mkdir -p artifacts/webhook
+curl -fSL https://data.gharchive.org/2025-02-03-14.json.gz -o artifacts/webhook/2025-02-03-14.json.gz
+curl -fSL https://data.gharchive.org/2025-04-07-14.json.gz -o artifacts/webhook/2025-04-07-14.json.gz
+python -m experiments.webhook_benchmark holdout artifacts/webhook artifacts/webhook/reproduced.json \
+  --freeze experiments/webhook-study/freeze.json --development-report results/webhook/development.json
+python -m experiments.webhook_octokit artifacts/webhook/reproduced-octokit.json
+```
+
+Developers who maintain a JSON or JSONL workflow can help test trial setup
+and adaptation on another platform. [Five-developer trial](https://github.com/rudycelekli/distill-anything/issues/1)
