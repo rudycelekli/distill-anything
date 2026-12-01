@@ -39,13 +39,16 @@ class WebhookExtensionTest(unittest.TestCase):
                              Fraction(resources["warm_cpu_ns"], 2))
 
     def test_http_replay_preserves_output_and_refusal(self):
+        from unittest.mock import patch
+
         from distillanything.runtime import Outcome
         from experiments.webhook_extension_http import measure_http
 
         labels = {"{}": Outcome("ok", "main"),
                   "invalid": Outcome("inconclusive", reason="invalid JSON", fallback=True)}
-        result = measure_http(list(labels), list(labels.values()), {"reference": labels.__getitem__},
-                              clients=(1, 2), rounds=2)
+        with patch("socket.getfqdn", side_effect=AssertionError("loopback requires no reverse DNS")):
+            result = measure_http(list(labels), list(labels.values()), {"reference": labels.__getitem__},
+                                  clients=(1, 2), rounds=2)
         self.assertEqual(result["2"]["checked_attempts_per_arm"], 4)
         samples = result["2"]["arms"]["reference"]["row_wall_ns"]
         self.assertEqual([len(round_samples) for round_samples in samples], [2, 2])

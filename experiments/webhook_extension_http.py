@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import import_module
 from pathlib import Path
 from socket import IPPROTO_TCP, TCP_NODELAY
+from socketserver import TCPServer
 from threading import Lock, Thread, local
 
 from distillanything.codec import MAX_INPUT, decode, digest, encode, load, write_new
@@ -22,6 +23,14 @@ from experiments.webhook_extension_threads import measure
 
 ROUNDS = 9
 CLIENTS = (1, 4)
+
+
+class LoopbackHTTPServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # The benchmark uses a numeric loopback address. Keep reverse DNS
+        # lookups out of startup and avoid depending on a runner's resolver.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
 
 
 def _handler(backend):
@@ -86,7 +95,7 @@ def _http_client(port):
 
 @contextmanager
 def _endpoint(backend):
-    with ThreadingHTTPServer(("127.0.0.1", 0), _handler(backend)) as server:
+    with LoopbackHTTPServer(("127.0.0.1", 0), _handler(backend)) as server:
         thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
         thread.start()
         try:

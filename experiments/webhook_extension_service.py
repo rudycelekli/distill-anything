@@ -2,7 +2,6 @@
 import argparse
 from contextlib import ExitStack, contextmanager
 from fractions import Fraction
-from http.server import ThreadingHTTPServer
 from importlib import import_module
 from multiprocessing import get_context
 from pathlib import Path
@@ -18,7 +17,7 @@ from experiments.webhook_baselines import BASELINES
 from experiments.webhook_benchmark import WORKFLOW, _host, _metadata, _sample_exact
 from experiments.webhook_extension_cpu import NATIVE, _mixed
 from experiments.webhook_extension_holdout import HOLDOUT_ARCHIVE, ROOT, _file_sha256, _prior_clusters
-from experiments.webhook_extension_http import CLIENTS, ROUNDS, _handler, _http_client
+from experiments.webhook_extension_http import CLIENTS, ROUNDS, LoopbackHTTPServer, _handler, _http_client
 from experiments.webhook_extension_threads import measure
 
 
@@ -42,7 +41,7 @@ def _server(control, arm, artifact):
         peak = getrusage(RUSAGE_SELF).ru_maxrss
         return {"cpu_ns": process_time_ns(), "peak_rss_bytes": peak if sys.platform == "darwin" else peak * 1024}
 
-    with control, ThreadingHTTPServer(("127.0.0.1", 0), _handler(backend)) as server:
+    with control, LoopbackHTTPServer(("127.0.0.1", 0), _handler(backend)) as server:
         thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
         thread.start()
         try:
