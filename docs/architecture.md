@@ -81,8 +81,10 @@ bundle hashes under independent custody.
 A suite document has `version`, `workflow`, and `cases`. Each case must
 supply `id`, `cluster`, `split`, `input`, `expected`, `critical`, and
 `supported`. Splits are `development`, `regression`, `holdout`, `shift`,
-or `safety`. IDs are unique and clusters cannot cross splits. A supported
-case passes if every repeat returned the expected canonical JSON value.
+or `safety`. IDs are unique and clusters cannot cross splits. An input
+repeated in a protected split must stay in one cluster and split, including
+inputs expected to be refused. A supported case passes if every repeat
+returned the expected canonical JSON value.
 An unsupported case passes if every repeat explicitly returned inconclusive.
 Failed critical cases reject promotion evidence even when both implementations
 made the same error. Supported acceptance rates exclude unsupported cases.

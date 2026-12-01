@@ -15,7 +15,7 @@ from .oracle import make_oracle
 from .qualification import VARIANTS, _collect, _pin, _policy, qualify
 from .reference import load_reference, reference_digest
 
-COHORTS = ("holdout", "shift", "safety")
+COHORTS = evaluator.PROTECTED_SPLITS
 MIN_PUBLIC_CLUSTERS = 10
 
 

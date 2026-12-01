@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Reject duplicate protected inputs assigned to separate splits or clusters.
+
 - Verify an exported webhook workflow and print a shareable developer trial report.
 
 - Support ordered webhook field aliases for schema migrations.

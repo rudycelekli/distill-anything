@@ -36,7 +36,7 @@ def row(case_id, supported=True):
                      "oracle_receipts": [receipt(case_id, arm, i, verdict)
                                          for i, verdict in enumerate(verdicts)]}
     return {"id": case_id, "cluster": case_id, "split": "holdout", "critical": False,
-            "supported": supported, "input_sha256": PIN, "runs": arms}
+            "supported": supported, "input_sha256": digest(case_id), "runs": arms}
 
 
 class MeasurementTest(unittest.TestCase):

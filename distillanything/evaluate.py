@@ -13,12 +13,24 @@ from .compiler import PASSES, compile_plan, compile_workflow
 from .runtime import check_input, prepare, with_fallback
 
 METHOD = "paired-cluster-negative-incidence-v1"
+PROTECTED_SPLITS = ("holdout", "shift", "safety")
 
 
 def _score(case, outcome):
     if case["supported"]:
         return outcome.status == "ok" and encode(outcome.value) == encode(case["expected"])
     return outcome.status == "inconclusive" and outcome.value is None
+
+
+def validate_protected_groups(rows, input_key):
+    """Keep exact copies of a protected input in the same split and cluster."""
+    first = {}
+    for index, row in enumerate(rows):
+        group = (row["split"], row["cluster"])
+        previous, previous_index = first.setdefault(row[input_key], (group, index))
+        if group != previous and (group[0] in PROTECTED_SPLITS or previous[0] in PROTECTED_SPLITS):
+            raise Invalid("duplicate protected input crosses splits or clusters "
+                          f"at rows {previous_index + 1} and {index + 1}")
 
 
 def validate_suite(suite, workflow):
@@ -42,6 +54,7 @@ def validate_suite(suite, workflow):
             raise Invalid("unsupported case must have null expected output")
         check_input(case["input"])
         ids.add(case["id"])
+    validate_protected_groups(suite["cases"], "input")
 
 
 def _upper_harm(events, count):

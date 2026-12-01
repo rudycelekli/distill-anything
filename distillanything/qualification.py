@@ -6,7 +6,7 @@ from statistics import median
 
 from .codec import Invalid, digest, fields, is_digest
 from .economics import summarize
-from .evaluate import METHOD, _incomplete, _p95, _possible, _upper_harm
+from .evaluate import METHOD, _incomplete, _p95, _possible, _upper_harm, validate_protected_groups
 from .oracle import ExactJSONOracle
 
 PROFILES = {
@@ -103,6 +103,7 @@ def _collect(report, policy):
             if run["accepted"] != all(v == "ACCEPTED" for v in verdicts):
                 raise Invalid("run verdict disagrees with the oracle receipts")
         grouped[split].append(row)
+    validate_protected_groups(rows, "input_sha256")
     return grouped
 
 

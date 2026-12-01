@@ -44,6 +44,12 @@ suite, verifier identity, and executable source together. Store the returned
 lock hash in a separate trusted record. Preserve its timestamp independently.
 The lock, raw suite, and report stay in custodian storage.
 
+An exact copy of a protected input must stay in the same split and cluster.
+Suite validation reports the two row positions when a repeated input is
+assigned to separate groups. Qualification repeats this check using the
+report's input hashes. Different serializations and near duplicates still
+require the custodian's grouping and leakage review.
+
 ```sh
 umask 077
 mkdir -p "$PRIVATE"

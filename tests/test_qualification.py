@@ -5,7 +5,7 @@ from copy import deepcopy
 from distillanything.codec import Invalid, digest
 from distillanything.drift import compare_windows
 from distillanything.economics import CATEGORIES, sensitivity
-from distillanything.evaluate import METHOD, evaluate
+from distillanything.evaluate import METHOD, evaluate, validate_suite
 from distillanything.compiler import compile_workflow, prepare_artifact, run
 from distillanything.oracle import OracleDecision
 from distillanything.qualification import qualify
@@ -85,6 +85,26 @@ class QualificationTest(unittest.TestCase):
         self.report["rows"][0]["runs"]["candidate"]["accepted"] = False
         with self.assertRaises(Invalid):
             qualify(self.report, self.policy, policy_sha256=digest(self.policy))
+
+    def test_report_rejects_duplicate_protected_input_commitments(self):
+        first, second = self.report["rows"][:2]
+        second["input_sha256"] = first["input_sha256"]
+        with self.assertRaisesRegex(Invalid, "duplicate protected input"):
+            qualify(self.report, self.policy, policy_sha256=digest(self.policy))
+        second["cluster"] = first["cluster"]
+        result = qualify(self.report, self.policy, policy_sha256=digest(self.policy))
+        self.assertEqual(result["quality"]["holdout"]["clusters"], 148)
+
+    def test_suite_rejects_leakage_between_development_and_holdout(self):
+        source = make_suite("text_normalization")
+        seed = source["cases"][0]
+        dev = {**seed, "id": "dev", "cluster": "dev", "split": "development"}
+        second_dev = {**dev, "id": "other", "cluster": "other"}
+        validate_suite({**source, "cases": [dev, second_dev]}, source["workflow"])
+        holdout = {**second_dev, "split": "holdout"}
+        for rows in ([dev, holdout], [holdout, dev]):
+            with self.subTest(order=rows[0]["split"]), self.assertRaisesRegex(Invalid, "duplicate protected input"):
+                validate_suite({**source, "cases": rows}, source["workflow"])
 
     def test_critical_rejection_and_oracle_outage_are_distinct(self):
         result = deepcopy(self.report)

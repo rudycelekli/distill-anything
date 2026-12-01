@@ -97,6 +97,19 @@ class CustodyTest(unittest.TestCase):
             freeze(self.artifact, self.suite, artifact_sha256="a" * 64, profile="mvp", repeats=1,
                    oracle=self.oracle)
 
+    def test_freeze_keeps_exact_duplicate_inputs_in_one_protected_cluster(self):
+        original, duplicate = self.suite["cases"][:2]
+        duplicate["input"], duplicate["expected"] = original["input"], original["expected"]
+        with self.assertRaisesRegex(Invalid, "duplicate protected input") as error:
+            self._freeze()
+        self.assertNotIn("private", str(error.exception))
+        duplicate["cluster"] = original["cluster"]
+        lock = self._freeze()
+        self.assertEqual(len(self._evaluate(lock)["rows"]), 13)
+        duplicate.update(split="shift", cluster="another-cluster")
+        with self.assertRaisesRegex(Invalid, "duplicate protected input"):
+            self._freeze()
+
     def test_public_export_requires_separately_pinned_report(self):
         report = self._evaluate()
         trusted_report_sha = digest(report)
