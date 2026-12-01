@@ -3,6 +3,7 @@ include docs/assets/benchmark-impact.png
 recursive-include docs *.md
 recursive-include examples *.py *.json
 recursive-include experiments *.py *.mjs *.json *.rs Cargo.toml Cargo.lock pyproject.toml README.md
+recursive-include experiments/rust-line-normalization/worker-trials *.patch
 recursive-include native *.rs Cargo.toml Cargo.lock
 recursive-include results *.json
 recursive-include schemas *.json

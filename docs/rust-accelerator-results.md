@@ -132,8 +132,9 @@ benchmark can test another worker with `--reference-rust-binary PATH`.
 It rotates the reference worker alongside the candidate in the same run and
 records both binary SHA-256 digests.
 
-To reproduce the trials, build the shipping worker at `05ae3b4` with
-`cargo build --locked --release` and keep the executable. Apply one trial
+To reproduce the trials, check out `05ae3b4` and build the shipping worker
+with `cargo build --locked --release --manifest-path native/line-normalization/Cargo.toml`.
+Keep the executable. Apply one trial
 patch in a separate checkout with `git apply --unidiff-zero`, then build
 it with the same toolchain. Run the command above with the patched binary
 as `--rust-binary` and the shipping executable as `--reference-rust-binary`.
