@@ -131,6 +131,7 @@ can pin and run an approved direct reference from the CLI.
 | `digest FILE` | Create a canonical JSON commitment |
 | `run ARTIFACT INPUT` | Execute a content-addressed workflow artifact |
 | `run-batch ARTIFACT [INPUT] [--input-format raw]` | Stream ordered results from JSON strings or raw lines, including webhook objects |
+| `compare-workflows BASELINE CANDIDATE [INPUT]` | Compare exact outcomes for two artifacts over one local log |
 | `compare-batch ARTIFACT INPUT --rust-binary PATH` | Compare cold CLI speed and exact JSONL output on your file |
 | `verify-batch-receipt RECEIPT ARTIFACT INPUT --rust-binary PATH` | Replay both backends and verify a matching receipt |
 | `rollback ARTIFACT INPUT` | Execute the original workflow from the manifest |

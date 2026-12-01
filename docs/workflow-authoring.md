@@ -169,6 +169,8 @@ Before removing an alias, profile the proposed mapping over the same
 representative log and replay saved labels with `check-suite`. The path
 counts describe the sampled inputs. Include expected refusals in the
 saved labels so changes to incompatible paths are checked too.
+Use [`compare-workflows`](batch.md#compare-two-workflow-versions) to
+compare the two artifacts over the full local log.
 
 Add `--alias-conflicts` to inspect paths after the winner. For each path,
 `conflicting_by_path` counts different values after the configured

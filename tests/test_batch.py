@@ -10,7 +10,7 @@ from threading import Thread
 import unittest
 from unittest.mock import patch
 
-from distillanything.batch import stream_batch
+from distillanything.batch import compare_workflows, stream_batch
 from distillanything.codec import DocumentTooLarge, encode, new_output, write_new
 from distillanything.compiler import compile_workflow, prepare_artifact
 from distillanything.ir import parse
@@ -33,6 +33,53 @@ def _records(raw):
 
 
 class BatchTest(unittest.TestCase):
+    def test_workflow_comparison_uses_exact_bounded_batch_outcomes(self):
+        rows = BytesIO(b'"type"\n"size"\n"fallback"\n"reason"\n' + b"x" * 60 + b'\n"end"')
+        baseline = {
+            "type": Outcome("ok", 1), "size": Outcome("ok", "x" * 300),
+            "fallback": Outcome("ok", True), "reason": Outcome("inconclusive", reason="earlier"),
+            "end": Outcome("ok", "valid"),
+        }
+        candidate = {**baseline, "type": Outcome("ok", True), "size": Outcome("ok", "sized"),
+                     "fallback": Outcome("ok", True, fallback=True),
+                     "reason": Outcome("inconclusive", reason="later")}
+        with (patch("distillanything.batch.MAX_DOCUMENT", 200),
+              patch("distillanything.batch.MAX_RECORD_BYTES", 16)):
+            report, code = compare_workflows(rows, baseline.__getitem__, candidate.__getitem__)
+        self.assertEqual(code, 4)
+        self.assertEqual((report["rows"], report["exact_matches"], report["first_difference_line"]), (6, 2, 1))
+        self.assertEqual((report["baseline_ok"], report["candidate_ok"]), (3, 4))
+        self.assertEqual(report["changed_rows_by_transition"], {
+            "ok_to_ok": 2, "ok_to_inconclusive": 0, "inconclusive_to_ok": 1,
+            "inconclusive_to_inconclusive": 1,
+        })
+        self.assertEqual(compare_workflows(BytesIO(), baseline.__getitem__, candidate.__getitem__)[1], 3)
+
+    def test_compare_workflows_cli_verifies_pins_without_emitting_payloads(self):
+        baseline = _artifact()
+        workflow = baseline["manifest"]["baseline"]
+        revised = {**workflow, "nodes": [{**workflow["nodes"][0], "config": ["strip", "lower"]}]}
+        candidate = compile_workflow(parse(revised))
+        with TemporaryDirectory() as tmp:
+            left, right, output = (Path(tmp) / name for name in ("left.json", "right.json", "report.json"))
+            write_new(left, baseline)
+            write_new(right, candidate)
+            command = [sys.executable, "-m", "distillanything", "compare-workflows", str(left), str(right),
+                       "--input-format", "raw", "--baseline-sha256", baseline["sha256"], "-o", str(output)]
+            checked = subprocess.run(command + ["--candidate-sha256", "0" * 64], input=b" PRIVATE \r\n",
+                                     capture_output=True)
+            self.assertEqual(checked.returncode, 2)
+            self.assertFalse(output.exists())
+            result = subprocess.run(command + ["--candidate-sha256", candidate["sha256"]],
+                                    input=b" PRIVATE \r\n\xff\n ok ", capture_output=True)
+            self.assertEqual(result.returncode, 4)
+            self.assertEqual(result.stdout, b"")
+            raw = output.read_bytes()
+            self.assertNotIn(b"private", raw.lower())
+            report = json.loads(raw)
+            self.assertEqual((report["rows"], report["exact_matches"], report["first_difference_line"]), (3, 2, 1))
+            self.assertEqual(report["candidate_sha256"], candidate["sha256"])
+
     def test_raw_input_preserves_text_and_recovers_after_invalid_records(self):
         source = BytesIO(b'  raw "\\text"  \r\n\n\xff\n' + b"x" * 65_537 + b"\nlast\r")
         result = BytesIO()

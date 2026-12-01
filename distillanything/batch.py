@@ -73,3 +73,35 @@ def stream_batch(source, destination, runner, *, flush=False, raw_input=False):
             destination.flush()
         refused += rejected
     return refused
+
+
+def compare_workflows(source, baseline, candidate, *, raw_input=False):
+    """Compare complete bounded JSONL outcomes without retaining inputs or values."""
+    evaluate = _evaluate_raw if raw_input else _evaluate
+    changed = dict.fromkeys(("ok_to_ok", "ok_to_inconclusive", "inconclusive_to_ok",
+                            "inconclusive_to_inconclusive"), 0)
+    rows = matches = baseline_ok = candidate_ok = 0
+    first_difference = None
+    for rows, raw in enumerate(_input_lines(source), 1):
+        left, left_refused = _bounded_result(rows, evaluate(raw, baseline))
+        right, right_refused = _bounded_result(rows, evaluate(raw, candidate))
+        baseline_ok += not left_refused
+        candidate_ok += not right_refused
+        if left == right:
+            matches += 1
+            continue
+        if first_difference is None:
+            first_difference = rows
+        before = "inconclusive" if left_refused else "ok"
+        after = "inconclusive" if right_refused else "ok"
+        changed[f"{before}_to_{after}"] += 1
+    if not rows:
+        status, code = "inconclusive", 3
+    elif first_difference is not None:
+        status, code = "mismatch", 4
+    else:
+        status, code = "match", 0
+    return {"version": 1, "scope": "exact comparison of two bounded workflow outputs",
+            "status": status, "rows": rows, "exact_matches": matches,
+            "baseline_ok": baseline_ok, "candidate_ok": candidate_ok,
+            "first_difference_line": first_difference, "changed_rows_by_transition": changed}, code

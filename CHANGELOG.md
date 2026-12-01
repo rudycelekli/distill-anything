@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Compare exact outcomes from two workflow artifacts on the same JSONL stream.
+
 - Detect conflicting or incompatible paths hidden by webhook alias precedence.
 
 - Verify distribution bytes and PyPI publisher signatures against an exact published release.

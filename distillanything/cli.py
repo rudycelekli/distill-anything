@@ -7,7 +7,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .codec import MAX_INPUT, MAX_REPORT, Invalid, digest, encode, fields, load, new_output, write_new, write_new_bytes
-from .compiler import PASSES, compile_plan, compile_workflow, inspect_workflow, prepare_plan
+from .compiler import PASSES, compile_plan, compile_workflow, inspect_workflow, prepare_artifact, prepare_plan
 from .drift import compare_windows
 from .economics import sensitivity, summarize
 from .evaluate import evaluate
@@ -38,6 +38,7 @@ def _parser():
         ("digest", ("document",), "hash canonical JSON for an independently shared pin"),
         ("run", ("artifact", "input"), "execute a compiled workflow"),
         ("run-batch", ("artifact",), "execute a compiled workflow over JSON Lines"),
+        ("compare-workflows", ("baseline", "candidate"), "compare two workflow artifacts on the same JSON Lines"),
         ("compare-batch", ("artifact",), "compare Python and Rust batch speed and exact outputs"),
         ("verify-batch-receipt", ("receipt", "artifact"), "replay and verify a matching batch receipt"),
         ("rollback", ("artifact", "input"), "execute the artifact's baseline"),
@@ -70,6 +71,13 @@ def _parser():
                                  help="decode a JSON string or pass each UTF-8 line as text")
             command.add_argument("--trace", help="verify the original trace commitment before reading inputs")
             command.add_argument("--rust-binary", help="opt in to a trusted local Rust worker executable")
+        if name == "compare-workflows":
+            command.add_argument("input", nargs="?", default="-", help="UTF-8 line stream from a file or stdin")
+            command.add_argument("--input-format", choices=("json-string", "raw"), default="json-string",
+                                 help="decode a JSON string or pass each UTF-8 line as text")
+            for arm in ("baseline", "candidate"):
+                command.add_argument(f"--{arm}-sha256", help=f"trusted {arm} artifact commitment")
+                command.add_argument(f"--{arm}-trace", help=f"path to the matching {arm} trace")
         if name == "profile-webhook":
             command.add_argument("input", nargs="?", default="-", help="raw UTF-8 JSON Lines from a file or stdin")
             command.add_argument("--alias-conflicts", action="store_true",
@@ -125,6 +133,19 @@ def _parser():
 
 
 def _dispatch(args):
+    if args.command == "compare-workflows":
+        from .batch import compare_workflows
+
+        baseline = load(args.baseline)
+        candidate = load(args.candidate)
+        left = prepare_artifact(baseline, expected_sha256=args.baseline_sha256,
+                                trace=load(args.baseline_trace) if args.baseline_trace else None)
+        right = prepare_artifact(candidate, expected_sha256=args.candidate_sha256,
+                                 trace=load(args.candidate_trace) if args.candidate_trace else None)
+        source = nullcontext(sys.stdin.buffer) if args.input == "-" else Path(args.input).open("rb")
+        with source as stream:
+            report, code = compare_workflows(stream, left, right, raw_input=args.input_format == "raw")
+        return {**report, "baseline_sha256": baseline["sha256"], "candidate_sha256": candidate["sha256"]}, code
     if args.command == "trial-report":
         from .trial import trial_report
 
@@ -308,7 +329,8 @@ def main(argv=None):
         else:
             sys.stdout.buffer.write(encode(result) + b"\n")
     except KeyboardInterrupt:
-        if args.command not in ("run-batch", "profile-webhook", "compare-batch", "verify-batch-receipt"):
+        if args.command not in ("run-batch", "profile-webhook", "compare-workflows", "compare-batch",
+                                "verify-batch-receipt"):
             raise
         return 130
     except (Invalid, OSError) as exc:

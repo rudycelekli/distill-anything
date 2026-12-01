@@ -37,6 +37,29 @@ The raw and default formats produced byte-identical CLI output and matched
 all 512 expected branch names on a replay of the existing GH Archive
 sample. [Sample selection and replay evidence](webhook-benchmark.md#raw-input-replay)
 
+## Compare two workflow versions
+
+Replay the current artifact and a proposed replacement on the same file.
+For raw webhook exports, use:
+
+```sh
+distill-workflows compare-workflows current.json candidate.json events.jsonl \
+  --input-format raw --baseline-sha256 "$CURRENT_SHA256" \
+  --candidate-sha256 "$CANDIDATE_SHA256" -o comparison.json
+```
+
+The command uses the same input and output limits as `run-batch`. It compares
+canonical values with their JSON types, status, reason, and fallback flag.
+The report includes counts by status transition, the first differing line,
+and both artifact hashes. It omits payloads and outputs. Without an input
+filename it reads standard input. Supply `--baseline-trace` or
+`--candidate-trace` to verify an original trace commitment.
+
+Exit code 0 means every output row matched, 4 means at least one differed,
+and 3 means no rows were supplied. Check the successful outcome counts as
+well as the parity count. Equal behaviors can still share the same mistake,
+so replay independently labeled cases before accepting a release.
+
 ## Output and errors
 
 The command verifies and prepares the artifact once. Each output line contains
