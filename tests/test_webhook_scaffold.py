@@ -51,6 +51,29 @@ class WebhookScaffoldTest(unittest.TestCase):
             self.assertEqual(failed["compiled"], {"status": "ok", "matched": False, "different_fields": ["label"]})
             self.assertEqual(failed["original"], failed["compiled"])
 
+    def test_summary_redacts_user_controlled_fields_and_preserves_exit_status(self):
+        spec = load(SPEC)
+        spec["name"] = "private_workflow"
+        spec["examples"][0]["id"] = "private_case"
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, target = root / "spec.json", root / "export"
+            write_new(source, spec)
+            command = [sys.executable, "-m", "distillanything", "scaffold-webhook", str(source), "--summary"]
+            run = subprocess.run(command + ["--output-dir", str(target)], capture_output=True, check=True)
+            self.assertEqual(json.loads(run.stdout),
+                             {"version": 1, "scope": "caller-supplied development examples", "status": "match",
+                              "examples": 3, "matched": 3, "matched_outputs": 2, "matched_refusals": 1})
+            self.assertEqual(load(target / "checks.json")["workflow"], "private_workflow")
+            spec["examples"][0]["expected"]["label"] = "private_value"
+            wrong = root / "wrong.json"
+            write_new(wrong, spec)
+            run = subprocess.run(command[:4] + [str(wrong), "--summary"], capture_output=True)
+            self.assertEqual(run.returncode, 4)
+            self.assertEqual(json.loads(run.stdout),
+                             {"version": 1, "scope": "caller-supplied development examples", "status": "mismatch",
+                              "examples": 3, "matched": 2, "matched_outputs": 1, "matched_refusals": 1})
+
     def test_raw_payloads_and_escaped_paths(self):
         spec = {"version": 1, "name": "escaped", "fields": {"tag": {"pointer": "/a~1b/~0", "steps": ["nfc"]}},
                 "examples": [

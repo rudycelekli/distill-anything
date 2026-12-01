@@ -100,3 +100,13 @@ def scaffold_webhook(spec, output_dir=None):
     if passed and output_dir is not None:
         export_workflow(output_dir, workflow, artifact, suite["cases"], report, suite=suite)
     return report, 0 if passed else 4
+
+
+def scaffold_summary(report):
+    """Summarize checks without including identifiers or digest commitments."""
+    checks = report["checks"]
+    matched = [row for row in checks if row["original"]["matched"] and row["compiled"]["matched"]]
+    return {"version": 1, "scope": report["scope"], "status": report["status"],
+            "examples": len(checks), "matched": len(matched),
+            "matched_outputs": sum(row["expected_status"] == "ok" for row in matched),
+            "matched_refusals": sum(row["expected_status"] == "inconclusive" for row in matched)}

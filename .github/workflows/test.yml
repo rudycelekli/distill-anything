@@ -102,7 +102,12 @@ jobs:
               assert json.loads(Path("installed-recipe/checks.json").read_bytes())["status"] == "match"
               scaffold = Path("installed-scaffold")
               spec = source / "examples/workflows/webhook-scaffold.json"
-              subprocess.run([cli, "scaffold-webhook", str(spec), "--output-dir", str(scaffold)], check=True)
+              outcome = subprocess.check_output(
+                  [cli, "scaffold-webhook", str(spec), "--output-dir", str(scaffold), "--summary"])
+              assert json.loads(outcome) == {
+                  "version": 1, "scope": "caller-supplied development examples", "status": "match",
+                  "examples": 3, "matched": 3, "matched_outputs": 2, "matched_refusals": 1,
+              }
               checked = json.loads((scaffold / "checks.json").read_bytes())
               assert checked["status"] == "match" and len(checked["checks"]) == 3
               subprocess.run([cli, "verify", str(scaffold / "artifact.json"),

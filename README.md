@@ -52,7 +52,7 @@ the same artifact against a stream of inputs.
 For high-volume JSONL line normalization, try the
 [optional Rust accelerator](docs/rust-accelerator.md).
 [Batch benchmarks](docs/rust-accelerator-results.md) ·
-[Join the five-developer trial](https://github.com/rudycelekli/distill-anything/issues/1)
+[Verify your own workflow in the developer trial](docs/developer-trial.md)
 
 ## Benchmark results
 
@@ -117,7 +117,7 @@ can pin and run an approved direct reference from the CLI.
 | `demo [--output-dir DIR]` | Run the packaged offline demonstration |
 | `catalog` | List packaged workflow recipes |
 | `try RECIPE [--output-dir DIR]` | Replay known examples and export an editable workflow |
-| `scaffold-webhook SPEC [--output-dir DIR]` | Generate a workflow and check your labeled webhook examples |
+| `scaffold-webhook SPEC [--output-dir DIR] [--summary]` | Generate a workflow and check your labeled webhook examples |
 | `trace WORKFLOW INPUT` | Capture a typed, digest-only execution receipt |
 | `compile WORKFLOW --trace TRACE` | Extract registered operations and apply deduplication and fusion |
 | `verify ARTIFACT --trace TRACE` | Replay compiler lineage and validate a supplied trace |

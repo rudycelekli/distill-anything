@@ -114,6 +114,10 @@ third row is an expected refusal. Keep exported inputs and labels private
 when they contain private data. Use separately controlled examples for
 holdout evaluation. Scaffold checks cover development examples only.
 
+Use `--summary` to emit counts and the overall verdict without case or
+field names, input or output values, or artifact hashes. The export still
+contains the detailed check report. [Developer trial](developer-trial.md)
+
 To run the artifact over an existing log with one webhook object per line:
 
 ```sh

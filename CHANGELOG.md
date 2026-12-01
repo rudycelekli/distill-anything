@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add a developer trial and `scaffold-webhook --summary` for sharing check
+  counts without workflow, field, or case identifiers.
+
 - Verify that the release checksum manifest covers both upload files, and
   exercise the installed webhook workflow before publishing to PyPI.
 

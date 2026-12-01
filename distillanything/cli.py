@@ -91,6 +91,9 @@ def _parser():
                                  help="text on a terminal and JSON in pipelines by default")
         if name in ("try", "scaffold-webhook"):
             command.add_argument("--output-dir", help="export the workflow and check results to a new directory")
+        if name == "scaffold-webhook":
+            command.add_argument("--summary", action="store_true",
+                                 help="report aggregate counts without case names, field names, or values")
         if name in ("catalog", "try"):
             command.add_argument("--format", choices=("auto", "json", "text"), default="auto")
         if name == "compile":
@@ -103,9 +106,10 @@ def _parser():
 
 def _dispatch(args):
     if args.command == "scaffold-webhook":
-        from .webhook import scaffold_webhook
+        from .webhook import scaffold_webhook, scaffold_summary
 
-        return scaffold_webhook(load(args.spec), args.output_dir)
+        report, code = scaffold_webhook(load(args.spec), args.output_dir)
+        return (scaffold_summary(report) if args.summary else report), code
     if args.command in ("catalog", "try"):
         from .catalog import catalog, try_recipe
 
