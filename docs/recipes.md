@@ -81,3 +81,12 @@ Compilation and checks use the same field types and expected-refusal rules
 as the CLI. The server keeps preparation in memory. Mismatched examples
 return check details while withholding the artifact.
 [Spec format](workflow-authoring.md#bring-your-own-webhook)
+
+### Replay saved labels from an agent
+
+Call `check_suite` with an `artifact` and a `suite`, such as the JSON
+objects in the files exported by `scaffold-webhook`. Pass `artifact_sha256`
+and `suite_sha256` when you have trusted commitments. The tool matches
+exact typed outputs and expected refusals and returns counts without case
+IDs, values, or hashes. The combined encoded artifact and suite limit is
+2,000,000 bytes. [Regression checks](workflow-authoring.md#check-changes-against-your-original-examples)

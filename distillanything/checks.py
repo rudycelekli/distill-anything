@@ -22,3 +22,14 @@ def check_suite(artifact, suite, *, artifact_sha256=None, suite_sha256=None, tra
             "status": "match" if matched == len(checks) else "mismatch",
             "artifact_sha256": artifact["sha256"], "suite_sha256": actual_suite_sha256,
             "matched": matched, "checks": checks}
+
+
+def summarize_checks(report, suite):
+    """Summarize a checked suite without case IDs, values, or commitments."""
+    matched_outputs = matched_refusals = 0
+    for case, result in zip(suite["cases"], report["checks"], strict=True):
+        if result["matched"]:
+            matched_outputs += case["supported"]
+            matched_refusals += not case["supported"]
+    return {"status": report["status"], "examples": len(report["checks"]),
+            "matched_outputs": matched_outputs, "matched_refusals": matched_refusals}

@@ -226,4 +226,7 @@ a mismatch, and 2 for invalid evidence. The report includes case IDs,
 statuses, and fallback use. It omits input and expected values. To pin
 the inputs in CI, pass `--artifact-sha256` and `--suite-sha256`. Use
 `--trace` when you want to verify the original extraction trace as well.
+Use `--summary` for a count of examples, matched outputs and matched
+refusals without case IDs or hashes. The optional MCP `check_suite` tool
+returns the same summary for a supplied artifact and label suite.
 Keep separately controlled holdouts for [qualification](qualification.md).

@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Replay saved label suites through MCP and request aggregate regression results from the CLI.
+
 - Export reviewer-approved p95 latency for protected cohorts with at least twenty clusters.
 
 - Apply pinned evidence of zero per-attempt cost by arm and category when creating cost worksheets.

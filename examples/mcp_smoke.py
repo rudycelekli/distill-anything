@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+from distillanything.codec import digest
 from distillanything.compiler import compile_workflow
 from distillanything.runtime import capture
 from examples.benchmark import workflow
@@ -28,6 +29,7 @@ async def main():
         assert {tool.name for tool in listed.tools} == {
             "validate_workflow", "run_artifact", "list_recipes", "prepare_recipe",
             "get_webhook_template", "inspect_webhook", "profile_webhook", "prepare_webhook",
+            "check_suite",
         }
         response = await session.call_tool("list_recipes", {})
         assert not response.isError and "webhook-priority" in {
@@ -89,6 +91,28 @@ async def main():
         assert not response.isError and response.structuredContent["value"] == {
             "number": 102, "draft": False, "base_branch": "main",
         }
+        suite = {"version": 1, "workflow": spec["name"], "cases": [
+            {"id": "private_case", "cluster": "private_cluster", "split": "regression", "critical": False,
+             "supported": True, "input": sample,
+             "expected": {"number": 42, "draft": False, "base_branch": "private_branch"}},
+            {"id": "private_refusal", "cluster": "private_invalid", "split": "regression", "critical": False,
+             "supported": False, "input": "{}", "expected": None},
+        ]}
+        check = {"artifact": webhook["artifact"], "artifact_sha256": webhook["artifact_sha256"],
+                 "suite": suite, "suite_sha256": digest(suite)}
+        response = await session.call_tool("check_suite", check)
+        assert not response.isError and response.structuredContent == {
+            "version": 1, "scope": "exact checks on supplied labels", "status": "match",
+            "examples": 2, "matched_outputs": 1, "matched_refusals": 1,
+        }
+        suite["cases"][0]["expected"]["draft"] = 0
+        response = await session.call_tool("check_suite", check)
+        assert response.structuredContent["status"] == "error"
+        check["suite_sha256"] = digest(suite)
+        response = await session.call_tool("check_suite", check)
+        assert response.structuredContent["status"] == "mismatch"
+        assert response.structuredContent["matched_outputs"] == 0
+        assert "private" not in json.dumps(response.structuredContent)
         spec["examples"][0]["expected"]["number"] = 100
         response = await session.call_tool("prepare_webhook", {"spec": spec})
         assert not response.isError and response.structuredContent["status"] == "mismatch"

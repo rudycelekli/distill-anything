@@ -235,6 +235,12 @@ class WebhookScaffoldTest(unittest.TestCase):
                              {"case": "labeled_issue", "status": "ok", "matched": False, "fallback": False})
             self.assertNotIn(b"BUG", failed.stdout)
             self.assertEqual(load(artifact)["sha256"], report["artifact_sha256"])
+            summary = subprocess.run(command + [str(replacement), str(suite), "--summary"], capture_output=True)
+            self.assertEqual(summary.returncode, 4)
+            self.assertEqual(json.loads(summary.stdout), {
+                "version": 1, "scope": "exact checks on supplied labels", "status": "mismatch",
+                "examples": 3, "matched_outputs": 1, "matched_refusals": 1,
+            })
 
             denied = subprocess.run(command + [str(artifact), str(suite), "--suite-sha256", "0" * 64],
                                     capture_output=True)

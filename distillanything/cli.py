@@ -65,6 +65,7 @@ def _parser():
             command.add_argument("--artifact-sha256", help="trusted expected artifact commitment")
         if name == "check-suite":
             command.add_argument("--suite-sha256", help="trusted expected label suite commitment")
+            command.add_argument("--summary", action="store_true", help="report counts without case IDs or hashes")
         if name == "run-batch":
             command.add_argument("input", nargs="?", default="-", help="UTF-8 line stream from a file or stdin")
             command.add_argument("--input-format", choices=("json-string", "raw"), default="json-string",
@@ -235,11 +236,14 @@ def _dispatch(args):
                    else run_workflow(candidate, baseline, value))
         return asdict(outcome), (0 if outcome.status == "ok" else 3)
     if args.command == "check-suite":
-        from .checks import check_suite
+        from .checks import check_suite, summarize_checks
 
         trace = load(args.trace) if args.trace else None
-        result = check_suite(load(args.artifact), load(args.suite), artifact_sha256=args.artifact_sha256,
+        suite = load(args.suite)
+        result = check_suite(load(args.artifact), suite, artifact_sha256=args.artifact_sha256,
                              suite_sha256=args.suite_sha256, trace=trace)
+        if args.summary:
+            result = {"version": result["version"], "scope": result["scope"], **summarize_checks(result, suite)}
         return result, 0 if result["status"] == "match" else 4
     if args.command == "evaluate":
         trace = load(args.trace) if args.trace else None

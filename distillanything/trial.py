@@ -4,7 +4,7 @@ from pathlib import Path
 from platform import python_version, system
 import re
 
-from .checks import check_suite
+from .checks import check_suite, summarize_checks
 from .codec import Invalid, decode, load
 
 
@@ -33,12 +33,6 @@ def trial_report(directory):
         installed = None
     suite = load(directory / "suite.json")
     checked = check_suite(load(directory / "artifact.json"), suite)
-    examples = suite["cases"]
-    passed, refused = 0, 0
-    for example, result in zip(examples, checked["checks"], strict=True):
-        if result["matched"]:
-            passed += example["supported"]
-            refused += not example["supported"]
     report = {
         "version": 1,
         "scope": "local exact-label trial",
@@ -46,9 +40,6 @@ def trial_report(directory):
         "python": python_version(),
         "distribution_version": installed.version if installed is not None else None,
         "checkout_commit": _checkout_commit(installed.read_text("direct_url.json")) if installed is not None else None,
-        "status": checked["status"],
-        "examples": len(examples),
-        "matched_outputs": passed,
-        "matched_refusals": refused,
+        **summarize_checks(checked, suite),
     }
     return report, 0 if checked["status"] == "match" else 4

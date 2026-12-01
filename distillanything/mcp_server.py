@@ -4,6 +4,7 @@ from io import BytesIO
 from typing import Any
 
 from .catalog import catalog, try_recipe
+from .checks import check_suite as replay_suite, summarize_checks
 from .codec import MAX_DOCUMENT, Invalid, decode, encode
 from .compiler import compile_plan
 from .ir import WorkflowValidationError, parse
@@ -102,6 +103,20 @@ def main():
                 raise Invalid("artifact exceeds byte limit")
             candidate, baseline = compile_plan(artifact, expected_sha256=artifact_sha256)
             return asdict(run_workflow(candidate, baseline, input_text))
+        except Invalid as exc:
+            return {"status": "error", "reason": str(exc)}
+
+    @server.tool(annotations=read_only)
+    def check_suite(artifact: dict[str, Any], suite: dict[str, Any], artifact_sha256: str | None = None,
+                    suite_sha256: str | None = None) -> dict[str, Any]:
+        """Replay exact outputs and expected refusals, returning counts without IDs or values."""
+        try:
+            encoded_artifact = encode(artifact, limit=MAX_DOCUMENT)
+            encoded_suite = encode(suite, limit=MAX_DOCUMENT - len(encoded_artifact))
+            bounded_suite = decode(encoded_suite)
+            report = replay_suite(decode(encoded_artifact), bounded_suite, artifact_sha256=artifact_sha256,
+                                  suite_sha256=suite_sha256)
+            return {"version": report["version"], "scope": report["scope"], **summarize_checks(report, bounded_suite)}
         except Invalid as exc:
             return {"status": "error", "reason": str(exc)}
 
