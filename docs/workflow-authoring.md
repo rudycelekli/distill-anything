@@ -58,9 +58,20 @@ values are valid. Missing paths and non-string values are inconclusive.
 
 The [ticket webhook example](../examples/workflows/ticket-webhook.workflow.json)
 parses the input, selects its priority, and normalizes the result. Its
-operations are already pure, so it compiles without a trace.
+operations are already pure, so it can compile without a trace. Run these
+commands from a checkout to capture and verify a trace before replaying the
+artifact.
 
 ```sh
-distill-workflows compile examples/workflows/ticket-webhook.workflow.json -o webhook.artifact.json
+distill-workflows trace examples/workflows/ticket-webhook.workflow.json \
+  examples/workflows/ticket-webhook.input.json -o webhook.trace.json
+distill-workflows compile examples/workflows/ticket-webhook.workflow.json \
+  --trace webhook.trace.json -o webhook.artifact.json
+distill-workflows verify webhook.artifact.json --trace webhook.trace.json
 distill-workflows run webhook.artifact.json examples/workflows/ticket-webhook.input.json
+distill-workflows run-batch webhook.artifact.json examples/workflows/ticket-webhook.input.json
 ```
+
+The example input is one JSON Lines record. The batch command returns the
+same normalized value, `"high"`. Each additional line supplies another
+payload. [JSON Lines input and output](batch.md)
