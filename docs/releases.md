@@ -25,7 +25,8 @@ job reproduces the wheel and source archive byte for byte and records
 their digests. Nine jobs install the same verified wheel from that run
 across Linux, macOS, and Windows with Python 3.11, 3.14, and 3.15. They
 exercise the demo, recipe contribution, webhook scaffold, regression
-check, and trial report outside the source checkout.
+check, and trial report outside the source checkout. They also check
+p95 export and report-bound cost observations using a synthetic suite.
 
 ```sh
 gh workflow run release-candidate.yml --ref main -f commit="$RELEASE_COMMIT"

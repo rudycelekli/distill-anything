@@ -9,6 +9,49 @@ import subprocess
 import sys
 
 
+def smoke_review(cli, bundle, example):
+    artifact = bundle / "artifact.json"
+    artifact_pin = json.loads(artifact.read_bytes())["sha256"]
+    suite = json.loads((bundle / "suite.json").read_bytes())
+    event = json.loads(example)
+    suite["cases"] = []
+    for number in range(1, 21):
+        suite["cases"].append({"id": f"case-{number}", "cluster": f"cluster-{number}", "split": "holdout",
+                               "critical": False, "supported": True, "input": json.dumps({**event, "number": number}),
+                               "expected": {"number": number, "draft": False, "base_branch": "main"}})
+    Path("review-suite.json").write_text(json.dumps(suite), encoding="utf-8")
+    custody = [sys.executable, "-I", "-m", "distillanything.custody"]
+    frozen = subprocess.check_output(custody + ["freeze", str(artifact), "review-suite.json",
+                                               "--artifact-sha256", artifact_pin, "--profile", "mvp",
+                                               "--repeats", "1", "-o", "review-lock.json"])
+    lock = ["--lock-sha256", json.loads(frozen)["lock_sha256"]]
+    evaluated = subprocess.check_output(custody + ["evaluate", str(artifact), "review-suite.json", "review-lock.json",
+                                                  *lock, "-o", "review-report.json"])
+    report_pin = json.loads(evaluated)["report_sha256"]
+    report_arg = ["--report-sha256", report_pin]
+    subprocess.run(custody + ["export", "review-lock.json", "review-report.json", *lock, *report_arg,
+                              "--include-p95", "-o", "review-aggregate.json"], check=True)
+    receipt = json.loads(Path("review-aggregate.json").read_bytes())
+    cohort = receipt["cohorts"]["holdout"]["supported"]
+    assert receipt["version"] == 3 and cohort["accepted"] == {"baseline": 20, "candidate": 20}
+    assert set(cohort["p95_case_latency_ns"]) == {"baseline", "candidate"}
+    assert all(value > 0 for value in cohort["p95_case_latency_ns"].values())
+
+    zero_proof = sha256(b"offline packaging smoke makes no external tool calls").hexdigest()
+    zero_costs = {"version": 1, "report_sha256": report_pin,
+                  "baseline": {"tools": zero_proof}, "candidate": {"tools": zero_proof}}
+    Path("review-zeros.json").write_text(json.dumps(zero_costs), encoding="utf-8")
+    zero_pin = json.loads(subprocess.check_output([cli, "digest", "review-zeros.json"]))["sha256"]
+    subprocess.run([cli, "cost-template", "review-report.json", *report_arg, "--zero-costs", "review-zeros.json",
+                    "--zero-costs-sha256", zero_pin, "-o", "review-costs.json"], check=True)
+    costs_pin = json.loads(subprocess.check_output([cli, "digest", "review-costs.json"]))["sha256"]
+    measured = subprocess.run([cli, "measure-costs", "review-report.json", "review-costs.json", *report_arg,
+                               "--observations-sha256", costs_pin], capture_output=True)
+    assert measured.returncode == 3, measured.stderr
+    coverage = json.loads(measured.stdout)
+    assert coverage["source_counts"] == {"measured": 40, "unknown": 360} and coverage["ledger"] is None
+
+
 def smoke(source, *, expected_version=None, basic=False):
     if expected_version is not None:
         assert importlib.metadata.version("distill-anything-workflows") == expected_version
@@ -106,6 +149,7 @@ def smoke(source, *, expected_version=None, basic=False):
         output = json.loads(replay.stdout)["value"]
         assert type(output["number"]) is int and output["number"] == 42
         assert output["draft"] is False and output["base_branch"] == "main"
+        smoke_review(cli, typed, typed_example)
 
 
 if __name__ == "__main__":
