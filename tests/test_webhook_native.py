@@ -7,7 +7,9 @@ import unittest
 from distillanything.compiler import compile_workflow, prepare_artifact
 from distillanything.ir import parse
 from experiments.webhook_benchmark import WORKFLOW
+from experiments.webhook_cold_start import measure
 from experiments.webhook_native import Worker
+from experiments.webhook_source import Case
 
 
 WORKER = os.environ.get("DISTILL_TEST_NATIVE_WEBHOOK")
@@ -54,3 +56,13 @@ class NativeWebhookTest(unittest.TestCase):
         actual, deferred = self.native.batch(cases)
         self.assertEqual(deferred, 0)
         self.assertEqual([item.value for item in actual], [f"branch-{index}" for index in range(100)])
+
+    def test_cold_replay_times_and_checks_each_new_worker(self):
+        cases = (Case(raw_branch("Main"), "main", "a"), Case(raw_branch("İ"), "i\u0307", "b"))
+        result = measure(cases, Path(WORKER), self.python, sizes=(1, 2), rounds=2)
+        self.assertEqual(result["1"]["native_deferrals"], [0, 1])
+        self.assertEqual(result["2"]["native_deferrals"], [1, 1])
+        self.assertEqual(result["2"]["matched_attempts_per_arm"], 4)
+        for row in result.values():
+            native = row["arms"]["native_lifecycle"]
+            self.assertTrue(all(total >= setup for total, setup in zip(native["wall_ns"], row["native_setup_ns"])))

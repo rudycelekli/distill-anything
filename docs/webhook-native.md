@@ -69,6 +69,44 @@ python -m experiments.webhook_native artifacts/webhook \
 
 [Cross-platform parity checks](https://github.com/rudycelekli/distill-anything/actions/runs/46590316756)
 
+## One batch per worker lifecycle
+
+Direct Python had lower p95 at all four measured batch sizes on macOS
+arm64 with CPython 3.14.4 and a locked Rust 1.99.1 release build. Use
+direct Python for single-use batches in this measured range. The earlier
+warm results describe a persistent worker. That path continues to warrant
+evaluation for workloads that can reuse the process.
+[Per-round measurements and source commitments](../results/webhook/native-cold-start.json)
+
+| Records per invocation | Fastest measured direct Python p95 | Fresh Rust worker p95 |
+| ---: | ---: | ---: |
+| 1 | 0.218 ms | 50.255 ms |
+| 32 | 4.015 ms | 58.909 ms |
+| 128 | 16.722 ms | 65.407 ms |
+| 256 | 31.732 ms | 68.009 ms |
+
+Use the same source archives and worker build to replay the published
+256-record holdout selection with the worker started and stopped for
+every batch.
+
+```sh
+python -m experiments.webhook_cold_start artifacts/webhook \
+  experiments/native-webhook/target/release/distill-webhook-worker \
+  artifacts/webhook/native-cold-start.json
+```
+
+The replay measures 21 paired rounds at each batch size. It rotates the
+execution order and compares against all three direct Python controls on
+the same records. The table uses the lowest observed p95 among the
+controls at each size. Worker time includes the protocol check, process launch,
+request encoding, framing, fallback, and shutdown. The host Python
+interpreter is already running in every arm, and OS process and file caches
+can be warm. Inputs and labels are prepared before timing. Every outcome
+is checked against its label after timing. The p95 is the nearest-rank
+percentile across complete batch invocations. This replay measures
+latency on the existing public data. A fully loaded cost comparison
+requires attributable cost records.
+
 ## In-process PyO3 research wheel
 
 The optional extension and subprocess worker share one parser module. On
