@@ -27,7 +27,7 @@ also provides the source distribution and SHA-256 checksums.
 ## Try a workflow of your own
 
 Start by [extracting a field from a JSON webhook](docs/workflow-authoring.md#extract-text-from-a-webhook).
-The walkthrough covers authoring, compilation, trace verification, and running
+The walkthrough covers authoring, compilation, artifact verification, and running
 the same artifact against a stream of inputs.
 
 ## Benchmark results

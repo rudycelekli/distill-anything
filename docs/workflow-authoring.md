@@ -58,16 +58,15 @@ values are valid. Missing paths and non-string values are inconclusive.
 
 The [ticket webhook example](../examples/workflows/ticket-webhook.workflow.json)
 parses the input, selects its priority, and normalizes the result. Its
-operations are already pure, so it can compile without a trace. Run these
-commands from a checkout to capture and verify a trace before replaying the
-artifact.
+operations are already pure. Run these commands from a checkout to capture
+a development trace, then compile and verify the artifact. This pure
+workflow does not bind the development trace to the compiled artifact.
 
 ```sh
 distill-workflows trace examples/workflows/ticket-webhook.workflow.json \
   examples/workflows/ticket-webhook.input.json -o webhook.trace.json
-distill-workflows compile examples/workflows/ticket-webhook.workflow.json \
-  --trace webhook.trace.json -o webhook.artifact.json
-distill-workflows verify webhook.artifact.json --trace webhook.trace.json
+distill-workflows compile examples/workflows/ticket-webhook.workflow.json -o webhook.artifact.json
+distill-workflows verify webhook.artifact.json
 distill-workflows run webhook.artifact.json examples/workflows/ticket-webhook.input.json
 distill-workflows run-batch webhook.artifact.json examples/workflows/ticket-webhook.input.json
 ```
