@@ -1,6 +1,7 @@
 """Validate attributable measurements and exact cost allocations."""
 import unittest
 from copy import deepcopy
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -209,6 +210,33 @@ class MeasurementTest(unittest.TestCase):
         self.assertEqual([(line["case"], line["category"]) for line in result["missing"]],
                          [("a", "compute"), ("b", "allocated_maintenance"),
                           ("c", "allocated_maintenance")])
+
+    def test_cli_coverage_distinguishes_attempts_shares_and_distinct_cases(self):
+        self.attempt("compute", None)
+        self.attempt("compute", rate(10, basis="reference"), index=1)
+        self.allocate("compute", {"a": 1, "b": 1}, None)
+        self.allocate("compute", {"a": 1}, ZERO)
+        self.attempt("tools", None, arm="candidate")
+        with TemporaryDirectory() as tmp:
+            report, observations = (Path(tmp) / name for name in ("report.json", "costs.json"))
+            write_new(report, self.report)
+            write_new(observations, self.observations)
+            cmd = [sys.executable, "-m", "distillanything", "measure-costs", str(report), str(observations),
+                   "--report-sha256", digest(self.report), "--observations-sha256", digest(self.observations),
+                   "--coverage-only"]
+            run = subprocess.run(cmd, capture_output=True)
+            self.assertEqual(run.returncode, 3)
+            self.assertEqual(subprocess.run(cmd + ["--ledger-only"], capture_output=True).returncode, 2)
+        coverage = json.loads(run.stdout)
+        self.assertEqual(set(coverage), {"version", "scope", "status", "holdout_cases", "repeats", "coverage"})
+        self.assertEqual(coverage["status"], "incomplete")
+        self.assertEqual(coverage["coverage"]["baseline"]["compute"], {
+            "attempts": {"measured": 4, "illustrative": 1, "unknown": 1},
+            "allocation_shares": {"unknown": 2, "measured": 1}, "cases_with_unknown": 2,
+        })
+        self.assertEqual(coverage["coverage"]["candidate"]["tools"], {
+            "attempts": {"measured": 5, "unknown": 1}, "allocation_shares": {}, "cases_with_unknown": 1,
+        })
 
     def test_weighted_shared_allocation_and_exact_rate_rounding(self):
         self.allocate("allocated_development", {"a": 1, "b": 1, "c": 2},

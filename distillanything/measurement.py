@@ -177,8 +177,8 @@ def cost_template(report, *, report_sha256, timing_rates=None, timing_rates_sha2
     return {"version": 1, "report_sha256": report_sha256, "attempts": attempts, "allocations": []}
 
 
-def build_ledger(report, observations, *, report_sha256, observations_sha256):
-    """Build a paired ledger from pinned observations, retaining gaps separately."""
+def build_ledger(report, observations, *, report_sha256, observations_sha256, coverage_only=False):
+    """Validate pinned costs and build a paired ledger or report aggregate coverage."""
     _pinned(report, report_sha256)
     _pinned(observations, observations_sha256)
     fields(observations, "version report_sha256 attempts allocations")
@@ -189,18 +189,26 @@ def build_ledger(report, observations, *, report_sha256, observations_sha256):
     attempts = observations["attempts"]
     if type(attempts) is not dict or attempts.keys() != holdout.keys():
         raise Invalid("cost observations must cover every holdout case")
-    keys = [(case_id, variant, category) for case_id in sorted(holdout)
-            for variant in _VARIANTS for category in CATEGORIES]
-    known = dict.fromkeys(keys, Fraction(0))
+    known = {} if coverage_only else dict.fromkeys(
+        ((case_id, variant, category) for case_id in sorted(holdout)
+         for variant in _VARIANTS for category in CATEGORIES), Fraction(0))
     unknown = set()
     basis_counts = Counter()
+    coverage = {
+        variant: {category: {"attempts": Counter(), "allocation_shares": Counter(), "cases_with_unknown": 0}
+                  for category in CATEGORIES}
+        for variant in _VARIANTS
+    } if coverage_only else None
 
-    def record(key, amount, basis):
+    def record(key, amount, basis, source):
         if amount is None:
             unknown.add(key)
-        else:
+        elif coverage is None:
             known[key] += amount
         basis_counts[basis] += 1
+        if coverage is not None:
+            _, variant, category = key
+            coverage[variant][category][source][basis] += 1
 
     for case_id, case in holdout.items():
         pair = attempts[case_id]
@@ -216,7 +224,7 @@ def build_ledger(report, observations, *, report_sha256, observations_sha256):
                     raise Invalid("cost attempt is not bound to its oracle receipt")
                 fields(attempt["costs"], " ".join(CATEGORIES))
                 for category, item in attempt["costs"].items():
-                    record((case_id, variant, category), *_cost(item))
+                    record((case_id, variant, category), *_cost(item), "attempts")
 
     allocations = observations["allocations"]
     if type(allocations) is not list or len(allocations) > 500:
@@ -233,7 +241,14 @@ def build_ledger(report, observations, *, report_sha256, observations_sha256):
         weight_total = sum(weights.values())
         for case_id, weight in weights.items():
             share = amount * Fraction(weight, weight_total) if amount is not None else None
-            record((case_id, variant, category), share, basis)
+            record((case_id, variant, category), share, basis, "allocation_shares")
+
+    status = "incomplete" if unknown else ("illustrative" if basis_counts["illustrative"] else "measured")
+    if coverage is not None:
+        for _, variant, category in unknown:
+            coverage[variant][category]["cases_with_unknown"] += 1
+        return {"version": 1, "scope": "paired cost evidence coverage", "status": status,
+                "holdout_cases": len(holdout), "repeats": repeats, "coverage": coverage}
 
     rounded = {}
     accepted, known_totals = {}, {}
@@ -249,8 +264,7 @@ def build_ledger(report, observations, *, report_sha256, observations_sha256):
 
     ledger = None
     if not unknown:
-        basis = "illustrative" if basis_counts["illustrative"] else "measured"
-        ledger = {"version": 1, "report_sha256": report_sha256, "basis": basis,
+        ledger = {"version": 1, "report_sha256": report_sha256, "basis": status,
                   "cases": {case_id: {variant: {
                       "evidence_sha256": digest({"observations_sha256": observations_sha256,
                                                  "case": case_id, "variant": variant}),
@@ -259,7 +273,7 @@ def build_ledger(report, observations, *, report_sha256, observations_sha256):
 
     return {
         "version": 1, "report_sha256": report_sha256, "observations_sha256": observations_sha256,
-        "status": "incomplete" if unknown else ledger["basis"],
+        "status": status,
         "holdout_cases": len(holdout), "repeats": repeats, "accepted": accepted,
         "known_subtotal_nanos": known_totals, "source_counts": dict(sorted(basis_counts.items())),
         "missing": [{"case": case, "variant": variant, "category": category}

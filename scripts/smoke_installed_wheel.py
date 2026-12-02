@@ -50,6 +50,12 @@ def smoke_review(cli, bundle, example):
     assert measured.returncode == 3, measured.stderr
     coverage = json.loads(measured.stdout)
     assert coverage["source_counts"] == {"measured": 40, "unknown": 360} and coverage["ledger"] is None
+    aggregate = subprocess.run([*measured.args, "--coverage-only"], capture_output=True)
+    assert aggregate.returncode == 3
+    summary = json.loads(aggregate.stdout)["coverage"]
+    for arm in ("baseline", "candidate"):
+        assert summary[arm]["tools"]["attempts"] == {"measured": 20}
+        assert summary[arm]["human_oversight"]["cases_with_unknown"] == 20
 
 
 def smoke(source, *, expected_version=None, basic=False):

@@ -114,7 +114,9 @@ def _parser():
             command.add_argument("--zero-costs-sha256", help="trusted zero-cost declaration commitment")
         if name == "measure-costs":
             command.add_argument("--observations-sha256", required=True, help="trusted cost evidence commitment")
-            command.add_argument("--ledger-only", action="store_true", help="emit the ledger when coverage is complete")
+            mode = command.add_mutually_exclusive_group()
+            mode.add_argument("--ledger-only", action="store_true", help="emit the ledger when coverage is complete")
+            mode.add_argument("--coverage-only", action="store_true", help="report coverage by arm and cost category")
         if name == "drift":
             command.add_argument("--previous-sha256", required=True, help="trusted previous policy commitment")
             command.add_argument("--current-sha256", required=True, help="trusted current policy commitment")
@@ -266,7 +268,8 @@ def _dispatch(args):
                              zero_costs_sha256=args.zero_costs_sha256), 0
     if args.command == "measure-costs":
         result = build_ledger(load(args.report, limit=MAX_REPORT), load(args.observations, limit=MAX_REPORT),
-                              report_sha256=args.report_sha256, observations_sha256=args.observations_sha256)
+                              report_sha256=args.report_sha256, observations_sha256=args.observations_sha256,
+                              coverage_only=args.coverage_only)
         if args.ledger_only and result["ledger"] is not None:
             return result["ledger"], 0 if result["status"] == "measured" else 3
         return result, 0 if result["status"] == "measured" else 3

@@ -190,6 +190,21 @@ From the evaluator environment, use `distill measure-costs REPORT OBSERVATIONS
 Add `--ledger-only` to produce the qualification ledger when all categories
 are valued. An incomplete or illustrative result exits 3.
 
+Use `--coverage-only` to identify what evidence to collect for either arm.
+For each arm and category it counts measured, illustrative, and unknown
+per-attempt observations and shared allocation shares separately. One
+allocation can contribute a share to multiple cases. `cases_with_unknown`
+counts a case once in that category even if several repeats or shares are
+unknown. Unused count keys are omitted. The report contains no monetary
+amounts, case IDs, commitments, or qualification ledger. Use the same
+pinned inputs as the full command. The exit status still reflects cost
+coverage and basis.
+
+Replaying the 282-case public timing diagnostic with `--coverage-only`
+found 2,820 illustrative timing observations and 11,280 unknown entries
+in each arm. Human oversight remained unknown for all 282 cases in both
+arms. The exit code remained 3.
+
 The matching SDK helper is:
 
 ```python
