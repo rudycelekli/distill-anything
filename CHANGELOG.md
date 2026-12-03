@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Audit development and protected suites for equivalent JSON objects before freezing a holdout.
+
 - Report missing and illustrative cost evidence by arm and category without disclosing case identifiers or amounts.
 
 - Report the planned volume required for positive savings and six-month payback in each sensitivity scenario.

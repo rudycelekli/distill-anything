@@ -1,11 +1,16 @@
 """Protected custody checks using isolated, synthetic reviewer data."""
 import unittest
 from copy import deepcopy
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from distillanything.codec import Invalid, digest, encode
+from distillanything.codec import Invalid, digest, encode, load, write_new
 from distillanything.compiler import compile_workflow
-from distillanything.custody import evaluate_protected, export_receipt, freeze, qualify_protected, review_record
+from distillanything.custody import audit_json_groups, evaluate_protected, export_receipt, freeze, qualify_protected, review_record
 from distillanything.economics import CATEGORIES
 from distillanything.ir import parse
 from distillanything.oracle import OracleDecision
@@ -133,6 +138,39 @@ class CustodyTest(unittest.TestCase):
         duplicate.update(split="shift", cluster="another-cluster")
         with self.assertRaisesRegex(Invalid, "duplicate protected input"):
             self._freeze()
+
+    def test_json_group_audit_detects_reformatting_without_exposing_values(self):
+        development = {"version": 1, "workflow": self.suite["workflow"], "cases": [
+            dict(_case(101, "development"), input='{"private-value":"x","flag":1}'),
+            dict(_case(102, "regression"), input="private malformed input"),
+        ]}
+        protected = {**self.suite, "cases": [
+            dict(_case(201), input=' {"flag":1,"private-value":"\\u0078"} '),
+            dict(_case(202), input='{"flag":true,"private-value":"x"}'),
+            dict(_case(203, "shift"), input='{"flag":true, "private-value":"x"}'),
+            dict(_case(204, "safety"), input="private malformed input"),
+        ]}
+        audit = audit_json_groups(development, protected)
+        self.assertEqual(audit["status"], "overlap")
+        self.assertEqual(audit["counts"]["protected"], {"json_objects": 3, "exact_text": 1})
+        self.assertEqual([(row["first"]["suite"], row["first"]["row"], row["later"]["row"], row["comparison"])
+                          for row in audit["conflicts"]], [
+            ("development", 1, 1, "json_objects"), ("protected", 2, 3, "json_objects"),
+            ("development", 2, 4, "exact_text"),
+        ])
+        self.assertNotIn(b"private", encode(audit))
+        with TemporaryDirectory() as tmp:
+            dev, held, output = (Path(tmp) / name for name in ("dev.json", "held.json", "audit.json"))
+            write_new(dev, development)
+            write_new(held, protected)
+            command = [sys.executable, "-m", "distillanything.custody", "audit-json-groups", str(dev), str(held),
+                       "-o", str(output)]
+            run = subprocess.run(command, capture_output=True)
+            self.assertEqual(run.returncode, 4)
+            self.assertEqual(json.loads(run.stdout)["audit_sha256"], digest(audit))
+            self.assertEqual(load(output), audit)
+        protected["cases"] = [protected["cases"][1]]
+        self.assertEqual(audit_json_groups(development, protected)["status"], "clear")
 
     def test_public_export_requires_separately_pinned_report(self):
         report = self._evaluate()

@@ -47,8 +47,28 @@ The lock, raw suite, and report stay in custodian storage.
 An exact copy of a protected input must stay in the same split and cluster.
 Suite validation reports the two row positions when a repeated input is
 assigned to separate groups. Qualification repeats this check using the
-report's input hashes. Different serializations and near duplicates still
-require the custodian's grouping and leakage review.
+report's input hashes. For JSON-object workflows, compare the development
+and protected suites before freezing the run:
+
+```sh
+python -m distillanything.custody audit-json-groups development-suite.json "$PRIVATE/suite.json" \
+  -o "$PRIVATE/group-audit.json"
+```
+
+The audit treats valid JSON objects with the same decoded values as equal
+even when whitespace, key order, or string escaping differs. It preserves
+JSON types and compares malformed or non-object inputs as exact text. An
+overlap exits 4 and identifies positions to review by suite and 1-based
+row number. A clear result exits 0. Invalid suites, including conflicting
+exact duplicates already rejected by suite validation, exit 2. The report
+omits case IDs, payloads, labels, and input hashes. Keep it in custody.
+Domain-specific near duplicates, shared repositories or customers, and
+repeated delivery variants still require the custodian's grouping review.
+
+In a local rehearsal, the audit found no overlap between 128 GH Archive
+development events and the existing 282-case public diagnostic suite.
+Adding a reformatted copy of one held-out event to development yielded
+exactly one reported overlap. [Diagnostic suite](qualification.md#latency)
 
 ```sh
 umask 077

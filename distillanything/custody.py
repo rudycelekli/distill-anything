@@ -9,7 +9,7 @@ from statistics import median
 from unicodedata import unidata_version
 
 from . import evaluate as evaluator
-from .codec import MAX_REPORT, Invalid, digest, encode, fields, is_digest, load, write_new
+from .codec import MAX_REPORT, Invalid, decode, digest, encode, fields, is_digest, load, write_new
 from .compiler import compile_plan
 from .oracle import make_oracle
 from .qualification import VARIANTS, _collect, _pin, _policy, qualify
@@ -40,6 +40,40 @@ def _protected_suite(suite, workflow):
         raise Invalid("the protected suite may contain only holdout, shift, and safety cases")
     if not any(row["split"] == "holdout" and row["supported"] for row in suite["cases"]):
         raise Invalid("the protected suite needs supported holdout cases")
+
+
+def audit_json_groups(development, protected):
+    """Find equivalent JSON objects assigned to different protected groups."""
+    fields(development, "version workflow cases")
+    workflow = development["workflow"]
+    if type(workflow) is not str or not workflow:
+        raise Invalid("a named workflow is required for the suite audit")
+    evaluator.validate_suite(development, workflow)
+    if any(case["split"] not in ("development", "regression") for case in development["cases"]):
+        raise Invalid("the development suite may contain only development and regression cases")
+    _protected_suite(protected, workflow)
+
+    first = {}
+    conflicts = []
+    counts = {}
+    for source, suite in (("development", development), ("protected", protected)):
+        counts[source] = {"json_objects": 0, "exact_text": 0}
+        for number, case in enumerate(suite["cases"], 1):
+            value = case["input"]
+            try:
+                parsed = decode(value)
+            except Invalid:
+                parsed = None
+            kind = "json_objects" if type(parsed) is dict else "exact_text"
+            counts[source][kind] += 1
+            key = (kind, digest(parsed if kind == "json_objects" else value))
+            position = {"suite": source, "row": number}
+            group = (case["split"], case["cluster"])
+            previous_group, previous_position = first.setdefault(key, (group, position))
+            if source == "protected" and group != previous_group:
+                conflicts.append({"first": previous_position, "later": position, "comparison": kind})
+    return {"version": 1, "scope": "protected JSON input grouping audit", "counts": counts,
+            "status": "overlap" if conflicts else "clear", "conflicts": conflicts}
 
 
 def _valid_repeats(value):
@@ -207,6 +241,10 @@ def _parser():
     commands = parser.add_subparsers(dest="action", required=True)
     command = commands.add_parser("hash-reference", help="hash the raw bytes of a reviewed Python reference")
     command.add_argument("reference")
+    command = commands.add_parser("audit-json-groups", help="check JSON payload overlap before freezing a holdout")
+    command.add_argument("development")
+    command.add_argument("protected")
+    command.add_argument("-o", "--output", required=True)
     command = commands.add_parser("freeze", help="write a private reviewer lock")
     command.add_argument("artifact")
     command.add_argument("suite")
@@ -251,7 +289,9 @@ def main(argv=None):
         if args.action == "hash-reference":
             sys.stdout.buffer.write(encode({"reference_sha256": reference_digest(args.reference)}) + b"\n")
             return 0
-        if args.action == "freeze":
+        if args.action == "audit-json-groups":
+            document = audit_json_groups(load(args.development, limit=MAX_REPORT), load(args.protected, limit=MAX_REPORT))
+        elif args.action == "freeze":
             document = freeze(load(args.artifact), load(args.suite, limit=MAX_REPORT), artifact_sha256=args.artifact_sha256,
                               profile=args.profile, repeats=args.repeats, oracle=make_oracle(args.oracle),
                               reference_sha256=args.reference_sha256)
@@ -274,7 +314,7 @@ def main(argv=None):
             document = action(load(args.lock), load(args.report, limit=MAX_REPORT),
                               lock_sha256=args.lock_sha256, report_sha256=args.report_sha256, **extra)
         write_new(args.output, document)
-        keys = {"freeze": "lock_sha256", "evaluate": "report_sha256",
+        keys = {"audit-json-groups": "audit_sha256", "freeze": "lock_sha256", "evaluate": "report_sha256",
                 "export": "receipt_sha256", "review": "review_sha256", "qualify": "decision_sha256"}
         key = keys[args.action]
         sys.stdout.buffer.write(encode({key: digest(document)}) + b"\n")
@@ -286,6 +326,8 @@ def main(argv=None):
         return 2
     if args.action == "qualify":
         return {"ACCEPT": 0, "INCONCLUSIVE": 3, "REJECT": 4}[document["decision"]]
+    if args.action == "audit-json-groups":
+        return 4 if document["status"] == "overlap" else 0
     return 0
 
 

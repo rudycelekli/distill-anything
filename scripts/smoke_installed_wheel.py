@@ -21,6 +21,9 @@ def smoke_review(cli, bundle, example):
                                "expected": {"number": number, "draft": False, "base_branch": "main"}})
     Path("review-suite.json").write_text(json.dumps(suite), encoding="utf-8")
     custody = [sys.executable, "-I", "-m", "distillanything.custody"]
+    subprocess.run(custody + ["audit-json-groups", str(bundle / "suite.json"), "review-suite.json",
+                              "-o", "review-group-audit.json"], check=True)
+    assert json.loads(Path("review-group-audit.json").read_bytes())["status"] == "clear"
     frozen = subprocess.check_output(custody + ["freeze", str(artifact), "review-suite.json",
                                                "--artifact-sha256", artifact_pin, "--profile", "mvp",
                                                "--repeats", "1", "-o", "review-lock.json"])
