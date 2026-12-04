@@ -11,9 +11,11 @@ from unicodedata import unidata_version
 from . import evaluate as evaluator
 from .codec import MAX_REPORT, Invalid, decode, digest, encode, fields, is_digest, load, write_new
 from .compiler import compile_plan
+from .ir import MAX_ARGUMENT_LENGTH, pointer_tokens
 from .oracle import make_oracle
 from .qualification import VARIANTS, _collect, _pin, _policy, qualify
 from .reference import load_reference, reference_digest
+from .runtime import _json_pointer_value
 
 COHORTS = evaluator.PROTECTED_SPLITS
 MIN_PUBLIC_CLUSTERS = 10
@@ -42,7 +44,24 @@ def _protected_suite(suite, workflow):
         raise Invalid("the protected suite needs supported holdout cases")
 
 
-def audit_json_groups(development, protected):
+def _group_tokens(pointer):
+    if type(pointer) is not str or not 1 <= len(pointer) <= MAX_ARGUMENT_LENGTH:
+        raise Invalid("a nonempty JSON group pointer within the workflow limit is required")
+    return pointer_tokens(pointer)
+
+
+def _group_identity(parsed, tokens):
+    if type(parsed) is dict:
+        try:
+            value = _json_pointer_value(parsed, tokens, expected_type=None)
+        except Invalid:
+            return None
+        if type(value) is int or (type(value) is str and value.strip()):
+            return value
+    return None
+
+
+def audit_json_groups(development, protected, *, group_pointer=None):
     """Find equivalent JSON objects assigned to different protected groups."""
     fields(development, "version workflow cases")
     workflow = development["workflow"]
@@ -52,12 +71,15 @@ def audit_json_groups(development, protected):
     if any(case["split"] not in ("development", "regression") for case in development["cases"]):
         raise Invalid("the development suite may contain only development and regression cases")
     _protected_suite(protected, workflow)
+    tokens = None if group_pointer is None else _group_tokens(group_pointer)
 
     first = {}
     conflicts = []
     counts = {}
     for source, suite in (("development", development), ("protected", protected)):
         counts[source] = {"json_objects": 0, "exact_text": 0}
+        if tokens is not None:
+            counts[source].update(group_identities=0, unknown_group_identities=0)
         for number, case in enumerate(suite["cases"], 1):
             value = case["input"]
             try:
@@ -66,12 +88,23 @@ def audit_json_groups(development, protected):
                 parsed = None
             kind = "json_objects" if type(parsed) is dict else "exact_text"
             counts[source][kind] += 1
-            key = (kind, digest(parsed if kind == "json_objects" else value))
+            signatures = [(kind, parsed if kind == "json_objects" else value)]
+            if tokens is not None:
+                identity = _group_identity(parsed, tokens)
+                if identity is None:
+                    if case["supported"]:
+                        raise Invalid(f"missing or invalid JSON group identity at {source} row {number}")
+                    counts[source]["unknown_group_identities"] += 1
+                else:
+                    counts[source]["group_identities"] += 1
+                    signatures.append(("group_identity", identity))
             position = {"suite": source, "row": number}
             group = (case["split"], case["cluster"])
-            previous_group, previous_position = first.setdefault(key, (group, position))
-            if source == "protected" and group != previous_group:
-                conflicts.append({"first": previous_position, "later": position, "comparison": kind})
+            for method, signature in signatures:
+                key = (method, digest(signature))
+                previous_group, previous_position = first.setdefault(key, (group, position))
+                if source == "protected" and group != previous_group:
+                    conflicts.append({"first": previous_position, "later": position, "comparison": method})
     return {"version": 1, "scope": "protected JSON input grouping audit", "counts": counts,
             "status": "overlap" if conflicts else "clear", "conflicts": conflicts}
 
@@ -80,15 +113,18 @@ def _valid_repeats(value):
     return type(value) is int and 1 <= value <= 25
 
 
-def _json_audit_binding(development, suite):
-    audit = audit_json_groups(development, suite)
+def _json_audit_binding(development, suite, group_pointer):
+    audit = audit_json_groups(development, suite, group_pointer=group_pointer)
     if audit["status"] != "clear":
         raise Invalid("JSON input groups overlap; use audit-json-groups to locate the conflicts")
-    return {"development_sha256": digest(development), "audit_sha256": digest(audit)}
+    binding = {"development_sha256": digest(development), "audit_sha256": digest(audit)}
+    if group_pointer is not None:
+        binding["group_pointer"] = group_pointer
+    return binding
 
 
 def freeze(artifact, suite, *, artifact_sha256, profile, repeats, oracle=None, reference_sha256=None,
-           json_development_suite=None):
+           json_development_suite=None, json_group_pointer=None):
     """Return a private lock. Send only its SHA-256 through a trusted channel."""
     if not is_digest(artifact_sha256) or not _valid_repeats(repeats):
         raise Invalid("a trusted artifact SHA-256 and 1–25 repeats are required")
@@ -96,7 +132,11 @@ def freeze(artifact, suite, *, artifact_sha256, profile, repeats, oracle=None, r
         raise Invalid("invalid reviewer reference SHA-256")
     _, baseline = compile_plan(artifact, expected_sha256=artifact_sha256)
     _protected_suite(suite, baseline.name)
-    audit = {} if json_development_suite is None else {"json_group_audit": _json_audit_binding(json_development_suite, suite)}
+    if json_group_pointer is not None and json_development_suite is None:
+        raise Invalid("a JSON group pointer requires a development suite at freeze")
+    audit = {}
+    if json_development_suite is not None:
+        audit["json_group_audit"] = _json_audit_binding(json_development_suite, suite, json_group_pointer)
     oracle = make_oracle("exact-json") if oracle is None else oracle
     baseline_sha256 = reference_sha256 or artifact["manifest"]["baseline_sha256"]
     policy = {"version": 1, "profile": profile, "artifact_sha256": artifact_sha256,
@@ -124,8 +164,12 @@ def _lock(lock, lock_sha256):
             raise Invalid("invalid reviewer runtime identity")
     if "json_group_audit" in lock:
         audit = lock["json_group_audit"]
-        fields(audit, "development_sha256 audit_sha256")
-        if not all(is_digest(value) for value in audit.values()):
+        names = "development_sha256 audit_sha256"
+        if type(audit) is dict and "group_pointer" in audit:
+            names += " group_pointer"
+            _group_tokens(audit["group_pointer"])
+        fields(audit, names)
+        if not all(is_digest(audit[key]) for key in ("development_sha256", "audit_sha256")):
             raise Invalid("invalid JSON group audit commitment")
     if (type(lock["version"]) is not int or lock["version"] != 1 or not _valid_repeats(lock["repeats"])
             or lock["baseline_kind"] not in ("reviewer_reference", "embedded_original")
@@ -156,7 +200,7 @@ def evaluate_protected(artifact, suite, lock, *, lock_sha256, oracle=None,
     if audit is not None:
         if digest(json_development_suite) != audit["development_sha256"]:
             raise Invalid("development JSON suite does not match the reviewer lock")
-        if _json_audit_binding(json_development_suite, suite) != audit:
+        if _json_audit_binding(json_development_suite, suite, audit.get("group_pointer")) != audit:
             raise Invalid("JSON group audit does not match the reviewer lock")
     oracle = make_oracle(policy["oracle"]["name"]) if oracle is None else oracle
     if oracle.identity != policy["oracle"]:
@@ -268,6 +312,7 @@ def _parser():
     command = commands.add_parser("audit-json-groups", help="check JSON payload overlap before freezing a holdout")
     command.add_argument("development")
     command.add_argument("protected")
+    command.add_argument("--group-pointer", help="JSON Pointer to a stable string or integer entity ID")
     command.add_argument("-o", "--output", required=True)
     command = commands.add_parser("freeze", help="write a private reviewer lock")
     command.add_argument("artifact")
@@ -275,6 +320,7 @@ def _parser():
     command.add_argument("--artifact-sha256", required=True)
     command.add_argument("--reference-sha256", help="reviewer-approved SHA-256 of the direct reference")
     command.add_argument("--json-development-suite", help="require a clear JSON group audit against this suite")
+    command.add_argument("--json-group-pointer", help="also audit stable IDs at this JSON Pointer")
     command.add_argument("--profile", choices=("mvp", "v1"), default="mvp")
     command.add_argument("--repeats", type=int, default=7)
     command.add_argument("--oracle", choices=("exact-json", "verify-anything"), default="exact-json")
@@ -320,11 +366,13 @@ def main(argv=None):
             sys.stdout.buffer.write(encode({"reference_sha256": reference_digest(args.reference)}) + b"\n")
             return 0
         if args.action == "audit-json-groups":
-            document = audit_json_groups(load(args.development, limit=MAX_REPORT), load(args.protected, limit=MAX_REPORT))
+            document = audit_json_groups(load(args.development, limit=MAX_REPORT), load(args.protected, limit=MAX_REPORT),
+                                         group_pointer=args.group_pointer)
         elif args.action == "freeze":
             document = freeze(load(args.artifact), load(args.suite, limit=MAX_REPORT), artifact_sha256=args.artifact_sha256,
                               profile=args.profile, repeats=args.repeats, oracle=make_oracle(args.oracle),
-                              reference_sha256=args.reference_sha256, json_development_suite=development)
+                              reference_sha256=args.reference_sha256, json_development_suite=development,
+                              json_group_pointer=args.json_group_pointer)
         elif args.action == "evaluate":
             document = evaluate_protected(load(args.artifact), load(args.suite, limit=MAX_REPORT), load(args.lock),
                                           lock_sha256=args.lock_sha256, reference_path=args.reference,

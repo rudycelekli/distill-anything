@@ -85,6 +85,22 @@ The locked rehearsal rejected the injected overlap described above. With
 the clear development suite, the compiled workflow and the fused direct
 Python reference matched all 282 diagnostic labels in a single replay.
 
+When events include a stable entity identifier, use `--group-pointer /repo/id`
+with `audit-json-groups`, or `--json-group-pointer /repo/id` with `freeze` and
+`--json-development-suite`. The audit rejects the same entity ID across
+development and protected data or across protected clusters, even if the
+payloads differ. Use a nonblank string or integer ID that means the same
+thing in both suites. A missing or incompatible ID fails the audit for
+supported cases. Unsupported cases without an ID still receive exact-input
+checks and are counted as unknown identities. Evaluation reads the pointer
+from the private lock. The report reveals positions and counts only.
+
+In the public-data rehearsal, `/repo/id` found no shared identity across
+128 development and 256 supported diagnostic events. The 26 malformed
+refusal cases had no resolvable identity. Adding a different event with a
+held-out repository ID triggered one identity overlap while the payload
+comparison stayed clear.
+
 ```sh
 umask 077
 mkdir -p "$PRIVATE"

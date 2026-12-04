@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Audit shared repository or customer IDs across held-out JSON workflows using a reviewer-selected pointer.
+
 - Bind a clear JSON group audit and the exact development suite to protected freeze and evaluation.
 
 - Audit development and protected suites for equivalent JSON objects before freezing a holdout.

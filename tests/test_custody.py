@@ -204,6 +204,39 @@ class CustodyTest(unittest.TestCase):
         for private_pin in lock["json_group_audit"].values():
             self.assertNotIn(private_pin.encode(), encode(receipt))
 
+    def test_group_pointer_finds_distinct_events_for_the_same_entity(self):
+        dev = {"version": 1, "workflow": self.suite["workflow"], "cases": [
+            dict(_case(90, "development"), input='{"repo":{"id":"private-id"},"event":1}'),
+        ]}
+        retained = dict(_case(91), input='{"repo":{"id":"private-id"},"event":2}')
+        refused = dict(_case(92, "safety"), input="bad payload", supported=False, expected=None)
+        self.suite["cases"] = [retained, refused]
+        self.assertEqual(audit_json_groups(dev, self.suite)["status"], "clear")
+        result = audit_json_groups(dev, self.suite, group_pointer="/repo/id")
+        self.assertEqual(result["status"], "overlap")
+        self.assertEqual(result["conflicts"], [{"first": {"suite": "development", "row": 1},
+                                               "later": {"suite": "protected", "row": 1},
+                                               "comparison": "group_identity"}])
+        self.assertEqual(result["counts"]["protected"]["unknown_group_identities"], 1)
+        self.assertNotIn(b"private-id", encode(result))
+        with self.assertRaisesRegex(Invalid, "groups overlap"):
+            self._freeze(json_development_suite=dev, json_group_pointer="/repo/id")
+        retained["input"] = '{"repo":{"id":true},"event":2}'
+        with self.assertRaisesRegex(Invalid, "invalid JSON group identity at protected row 1"):
+            audit_json_groups(dev, self.suite, group_pointer="/repo/id")
+        retained["input"] = '{"repo":{"id":0},"event":2}'
+        next_event = dict(_case(93), cluster=retained["cluster"], input='{"repo":{"id":0},"event":3}')
+        self.suite["cases"].append(next_event)
+        self.assertEqual(audit_json_groups(dev, self.suite, group_pointer="/repo/id")["status"], "clear")
+        next_event["cluster"] = "separate-cluster"
+        self.assertEqual(audit_json_groups(dev, self.suite, group_pointer="/repo/id")["status"], "overlap")
+        self.suite["cases"].pop()
+        lock = self._freeze(json_development_suite=dev, json_group_pointer="/repo/id")
+        self.assertEqual(lock["json_group_audit"]["group_pointer"], "/repo/id")
+        self.assertEqual(len(self._evaluate(lock, json_development_suite=dev)["rows"]), 2)
+        with self.assertRaisesRegex(Invalid, "requires a development suite"):
+            self._freeze(json_group_pointer="/repo/id")
+
     def test_external_direct_reference_requires_frozen_commitment(self):
         calls = []
 
