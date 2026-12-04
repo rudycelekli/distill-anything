@@ -80,7 +80,15 @@ def _valid_repeats(value):
     return type(value) is int and 1 <= value <= 25
 
 
-def freeze(artifact, suite, *, artifact_sha256, profile, repeats, oracle=None, reference_sha256=None):
+def _json_audit_binding(development, suite):
+    audit = audit_json_groups(development, suite)
+    if audit["status"] != "clear":
+        raise Invalid("JSON input groups overlap; use audit-json-groups to locate the conflicts")
+    return {"development_sha256": digest(development), "audit_sha256": digest(audit)}
+
+
+def freeze(artifact, suite, *, artifact_sha256, profile, repeats, oracle=None, reference_sha256=None,
+           json_development_suite=None):
     """Return a private lock. Send only its SHA-256 through a trusted channel."""
     if not is_digest(artifact_sha256) or not _valid_repeats(repeats):
         raise Invalid("a trusted artifact SHA-256 and 1–25 repeats are required")
@@ -88,6 +96,7 @@ def freeze(artifact, suite, *, artifact_sha256, profile, repeats, oracle=None, r
         raise Invalid("invalid reviewer reference SHA-256")
     _, baseline = compile_plan(artifact, expected_sha256=artifact_sha256)
     _protected_suite(suite, baseline.name)
+    audit = {} if json_development_suite is None else {"json_group_audit": _json_audit_binding(json_development_suite, suite)}
     oracle = make_oracle("exact-json") if oracle is None else oracle
     baseline_sha256 = reference_sha256 or artifact["manifest"]["baseline_sha256"]
     policy = {"version": 1, "profile": profile, "artifact_sha256": artifact_sha256,
@@ -97,7 +106,7 @@ def freeze(artifact, suite, *, artifact_sha256, profile, repeats, oracle=None, r
     return {"version": 1, "policy": policy, "package_source_sha256": _installed_source(),
             "baseline_kind": "reviewer_reference" if reference_sha256 else "embedded_original",
             "candidate_sha256": artifact["manifest"]["candidate_sha256"],
-            "runtime": _runtime_identity(), "repeats": repeats, "public_commitment_nonce": token_hex(32)}
+            "runtime": _runtime_identity(), "repeats": repeats, "public_commitment_nonce": token_hex(32), **audit}
 
 
 def _lock(lock, lock_sha256):
@@ -105,12 +114,19 @@ def _lock(lock, lock_sha256):
     names = "version policy package_source_sha256 repeats public_commitment_nonce baseline_kind candidate_sha256"
     if type(lock) is dict and "runtime" in lock:
         names += " runtime"
+    if type(lock) is dict and "json_group_audit" in lock:
+        names += " json_group_audit"
     fields(lock, names)
     if "runtime" in lock:
         runtime = lock["runtime"]
         fields(runtime, "implementation python platform machine unicode")
         if any(type(value) is not str or not value for value in runtime.values()):
             raise Invalid("invalid reviewer runtime identity")
+    if "json_group_audit" in lock:
+        audit = lock["json_group_audit"]
+        fields(audit, "development_sha256 audit_sha256")
+        if not all(is_digest(value) for value in audit.values()):
+            raise Invalid("invalid JSON group audit commitment")
     if (type(lock["version"]) is not int or lock["version"] != 1 or not _valid_repeats(lock["repeats"])
             or lock["baseline_kind"] not in ("reviewer_reference", "embedded_original")
             or not all(is_digest(lock[key]) for key in ("package_source_sha256", "public_commitment_nonce",
@@ -124,7 +140,7 @@ def _lock(lock, lock_sha256):
 
 
 def evaluate_protected(artifact, suite, lock, *, lock_sha256, oracle=None,
-                       reference=None, reference_sha256=None, reference_path=None):
+                       reference=None, reference_sha256=None, reference_path=None, json_development_suite=None):
     """Run one frozen protocol. The resulting report belongs in private storage."""
     policy = _lock(lock, lock_sha256)
     if _installed_source() != lock["package_source_sha256"] or _evaluator_source() != policy["oracle_source_sha256"]:
@@ -134,6 +150,14 @@ def evaluate_protected(artifact, suite, lock, *, lock_sha256, oracle=None,
     _, baseline = compile_plan(artifact, expected_sha256=policy["artifact_sha256"])
     _protected_suite(suite, baseline.name)
     _pin(suite, policy["suite_sha256"])
+    audit = lock.get("json_group_audit")
+    if (audit is None) != (json_development_suite is None):
+        raise Invalid("the development JSON suite must be supplied at both freeze and evaluation")
+    if audit is not None:
+        if digest(json_development_suite) != audit["development_sha256"]:
+            raise Invalid("development JSON suite does not match the reviewer lock")
+        if _json_audit_binding(json_development_suite, suite) != audit:
+            raise Invalid("JSON group audit does not match the reviewer lock")
     oracle = make_oracle(policy["oracle"]["name"]) if oracle is None else oracle
     if oracle.identity != policy["oracle"]:
         raise Invalid("installed oracle does not match the reviewer lock")
@@ -250,6 +274,7 @@ def _parser():
     command.add_argument("suite")
     command.add_argument("--artifact-sha256", required=True)
     command.add_argument("--reference-sha256", help="reviewer-approved SHA-256 of the direct reference")
+    command.add_argument("--json-development-suite", help="require a clear JSON group audit against this suite")
     command.add_argument("--profile", choices=("mvp", "v1"), default="mvp")
     command.add_argument("--repeats", type=int, default=7)
     command.add_argument("--oracle", choices=("exact-json", "verify-anything"), default="exact-json")
@@ -260,6 +285,7 @@ def _parser():
     command.add_argument("lock")
     command.add_argument("--lock-sha256", required=True)
     command.add_argument("--reference", help="reviewer-approved Python source with run(text)")
+    command.add_argument("--json-development-suite", help="development suite required by the locked audit")
     command.add_argument("-o", "--output", required=True)
     for action, help_text in (("export", "write the aggregate public receipt"),
                               ("review", "bind a reviewer's explicit decision to the private packet"),
@@ -286,6 +312,10 @@ def _parser():
 def main(argv=None):
     args = _parser().parse_args(argv)
     try:
+        development = None
+        if args.action in ("freeze", "evaluate") and args.json_development_suite is not None:
+            development = load(args.json_development_suite, limit=MAX_REPORT)
+            fields(development, "version workflow cases")
         if args.action == "hash-reference":
             sys.stdout.buffer.write(encode({"reference_sha256": reference_digest(args.reference)}) + b"\n")
             return 0
@@ -294,10 +324,11 @@ def main(argv=None):
         elif args.action == "freeze":
             document = freeze(load(args.artifact), load(args.suite, limit=MAX_REPORT), artifact_sha256=args.artifact_sha256,
                               profile=args.profile, repeats=args.repeats, oracle=make_oracle(args.oracle),
-                              reference_sha256=args.reference_sha256)
+                              reference_sha256=args.reference_sha256, json_development_suite=development)
         elif args.action == "evaluate":
             document = evaluate_protected(load(args.artifact), load(args.suite, limit=MAX_REPORT), load(args.lock),
-                                          lock_sha256=args.lock_sha256, reference_path=args.reference)
+                                          lock_sha256=args.lock_sha256, reference_path=args.reference,
+                                          json_development_suite=development)
         else:
             action = export_receipt
             extra = {}

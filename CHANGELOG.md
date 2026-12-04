@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Bind a clear JSON group audit and the exact development suite to protected freeze and evaluation.
+
 - Audit development and protected suites for equivalent JSON objects before freezing a holdout.
 
 - Report missing and illustrative cost evidence by arm and category without disclosing case identifiers or amounts.

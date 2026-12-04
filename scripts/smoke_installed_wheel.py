@@ -24,12 +24,15 @@ def smoke_review(cli, bundle, example):
     subprocess.run(custody + ["audit-json-groups", str(bundle / "suite.json"), "review-suite.json",
                               "-o", "review-group-audit.json"], check=True)
     assert json.loads(Path("review-group-audit.json").read_bytes())["status"] == "clear"
+    development = ["--json-development-suite", str(bundle / "suite.json")]
     frozen = subprocess.check_output(custody + ["freeze", str(artifact), "review-suite.json",
                                                "--artifact-sha256", artifact_pin, "--profile", "mvp",
-                                               "--repeats", "1", "-o", "review-lock.json"])
+                                               "--repeats", "1", *development, "-o", "review-lock.json"])
     lock = ["--lock-sha256", json.loads(frozen)["lock_sha256"]]
+    lock_document = json.loads(Path("review-lock.json").read_bytes())
+    assert set(lock_document["json_group_audit"]) == {"development_sha256", "audit_sha256"}
     evaluated = subprocess.check_output(custody + ["evaluate", str(artifact), "review-suite.json", "review-lock.json",
-                                                  *lock, "-o", "review-report.json"])
+                                                  *lock, *development, "-o", "review-report.json"])
     report_pin = json.loads(evaluated)["report_sha256"]
     report_arg = ["--report-sha256", report_pin]
     subprocess.run(custody + ["export", "review-lock.json", "review-report.json", *lock, *report_arg,

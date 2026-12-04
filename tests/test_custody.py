@@ -180,6 +180,30 @@ class CustodyTest(unittest.TestCase):
             with self.assertRaises(Invalid):
                 export_receipt(self.lock, report, lock_sha256=digest(self.lock), report_sha256=pin)
 
+    def test_frozen_json_audit_rejects_overlap_and_requires_same_development_suite(self):
+        self.suite["cases"][0]["input"] = '{"private":1,"other":2}'
+        dev = {"version": 1, "workflow": self.suite["workflow"], "cases": [
+            dict(_case(50, "development"), input='{ "other":2, "private":1 }'),
+        ]}
+        with self.assertRaisesRegex(Invalid, "JSON input groups overlap"):
+            self._freeze(json_development_suite=dev)
+        dev["cases"][0]["input"] = '{ "private":3 }'
+        lock = self._freeze(json_development_suite=dev)
+        self.assertEqual(lock["json_group_audit"], {"development_sha256": digest(dev),
+                                                  "audit_sha256": digest(audit_json_groups(dev, self.suite))})
+        with self.assertRaisesRegex(Invalid, "both freeze and evaluation"):
+            self._evaluate(lock)
+        with self.assertRaisesRegex(Invalid, "both freeze and evaluation"):
+            self._evaluate(self._freeze(), json_development_suite=dev)
+        changed = deepcopy(dev)
+        changed["cases"][0]["input"] += " "
+        with self.assertRaisesRegex(Invalid, "does not match the reviewer lock"):
+            self._evaluate(lock, json_development_suite=changed)
+        report = self._evaluate(lock, json_development_suite=dev)
+        receipt = export_receipt(lock, report, lock_sha256=digest(lock), report_sha256=digest(report))
+        for private_pin in lock["json_group_audit"].values():
+            self.assertNotIn(private_pin.encode(), encode(receipt))
+
     def test_external_direct_reference_requires_frozen_commitment(self):
         calls = []
 

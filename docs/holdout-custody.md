@@ -70,6 +70,21 @@ development events and the existing 282-case public diagnostic suite.
 Adding a reformatted copy of one held-out event to development yielded
 exactly one reported overlap. [Diagnostic suite](qualification.md#latency)
 
+To make the audit part of the locked run, pass
+`--json-development-suite development-suite.json` to both `freeze` and
+`evaluate`. Freeze rejects overlaps and binds the canonical development
+suite and clear audit digests in the private lock. Evaluation requires the
+same development and protected suites, reruns the audit, and checks those
+commitments before running the workflow or the reviewer reference. The
+public receipt omits the development suite and audit digests. Use this
+option when the custodian has access to the development labels and the
+workflow consumes JSON objects. Custodian review still covers related but
+non-identical events.
+
+The locked rehearsal rejected the injected overlap described above. With
+the clear development suite, the compiled workflow and the fused direct
+Python reference matched all 282 diagnostic labels in a single replay.
+
 ```sh
 umask 077
 mkdir -p "$PRIVATE"
