@@ -8,7 +8,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from distillanything.codec import Invalid, load, write_new
+from distillanything.codec import Invalid, digest, load, write_new
 from distillanything.compiler import compile_workflow
 from distillanything.ir import parse
 from distillanything.reference import load_reference, reference_digest
@@ -19,6 +19,27 @@ APPROVED = b"from distillanything.runtime import Outcome\ndef run(text): return 
 
 
 class ReviewerReferenceTest(unittest.TestCase):
+    def test_cli_ranks_reviewed_sources_on_pinned_development_labels(self):
+        case = {"id": "private-row", "cluster": "private-group", "split": "development", "critical": False,
+                "supported": True, "input": " hidden-text ", "expected": "hidden-text"}
+        suite = {"version": 1, "workflow": "strip_example", "cases": [case]}
+        with TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            path, good, bad, output = (directory / name for name in ("suite.json", "good.py", "bad.py", "report.json"))
+            write_new(path, suite)
+            good.write_bytes(APPROVED)
+            bad.write_bytes(APPROVED.replace(b"text.strip()", b"text"))
+            command = [sys.executable, "-m", "distillanything.custody", "select-reference", str(path),
+                       "--reference", str(good), reference_digest(good), "--reference", str(bad), reference_digest(bad),
+                       "--repeats", "2", "-o", str(output), "--suite-sha256"]
+            denied = subprocess.run(command + ["0" * 64], capture_output=True)
+            self.assertEqual(denied.returncode, 2)
+            self.assertFalse(output.exists())
+            subprocess.run(command + [digest(suite)], check=True, capture_output=True)
+            self.assertEqual(load(output)["selected_reference_sha256"], reference_digest(good))
+            self.assertNotIn(b"hidden-text", output.read_bytes())
+            self.assertNotIn(b"private-row", output.read_bytes())
+
     @unittest.skipUnless(hasattr(os, "mkfifo"), "requires POSIX named pipes")
     def test_reference_reader_rejects_special_files(self):
         with TemporaryDirectory() as tmp:

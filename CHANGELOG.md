@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Select the lowest-p95 eligible reviewer reference on pinned development labels before freezing a holdout.
+
 - Audit shared repository or customer IDs across held-out JSON workflows using a reviewer-selected pointer.
 
 - Bind a clear JSON group audit and the exact development suite to protected freeze and evaluation.

@@ -4,8 +4,10 @@ import hashlib
 import platform
 import sys
 from pathlib import Path
+from random import Random
 from secrets import token_hex
 from statistics import median
+from time import perf_counter_ns
 from unicodedata import unidata_version
 
 from . import evaluate as evaluator
@@ -14,7 +16,7 @@ from .compiler import compile_plan
 from .ir import MAX_ARGUMENT_LENGTH, pointer_tokens
 from .oracle import make_oracle
 from .qualification import VARIANTS, _collect, _pin, _policy, qualify
-from .reference import load_reference, reference_digest
+from .reference import load_reference, reference_digest, validate_outcome
 from .runtime import _json_pointer_value
 
 COHORTS = evaluator.PROTECTED_SPLITS
@@ -111,6 +113,69 @@ def audit_json_groups(development, protected, *, group_pointer=None):
 
 def _valid_repeats(value):
     return type(value) is int and 1 <= value <= 25
+
+
+def _reference_cases(suite, suite_sha256, repeats):
+    fields(suite, "version workflow cases")
+    if type(suite["workflow"]) is not str or not suite["workflow"]:
+        raise Invalid("a named workflow is required for reference selection")
+    evaluator.validate_suite(suite, suite["workflow"])
+    _pin(suite, suite_sha256)
+    cases = suite["cases"]
+    if any(row["split"] not in ("development", "regression") for row in cases):
+        raise Invalid("reference selection requires only development and regression cases")
+    if not any(row["supported"] for row in cases) or not _valid_repeats(repeats):
+        raise Invalid("reference selection needs supported cases and 1–25 repeats")
+    return cases
+
+
+def select_reference(suite, references, *, suite_sha256, repeats=7):
+    """Rank a mapping of reviewer-approved digests to direct callables."""
+    cases = _reference_cases(suite, suite_sha256, repeats)
+    return _rank_references(cases, references, suite_sha256, repeats)
+
+
+def _rank_references(cases, references, suite_sha256, repeats):
+    if (type(references) is not dict or not 2 <= len(references) <= 8
+            or any(not is_digest(pin) or not callable(reference) for pin, reference in references.items())):
+        raise Invalid("reference selection needs 2 to 8 distinct pinned references")
+
+    stats = {pin: {"matched_outputs": 0, "matched_refusals": 0} for pin in references}
+    supported_samples = {pin: [] for pin in references}
+    order = sorted(references)
+    random = Random(103)
+    for case in cases:
+        outcome_samples = {pin: [] for pin in order}
+        matched = dict.fromkeys(order, True)
+        for cycle in range(repeats + 1):
+            random.shuffle(order)
+            for pin in order:
+                start = perf_counter_ns()
+                try:
+                    outcome = references[pin](case["input"])
+                except (Exception, SystemExit) as exc:
+                    raise Invalid("reviewer reference failed during selection") from exc
+                elapsed = max(1, perf_counter_ns() - start)
+                validate_outcome(outcome)
+                exact = evaluator._score(case, outcome)
+                matched[pin] &= exact
+                if cycle and case["supported"]:
+                    outcome_samples[pin].append(elapsed)
+        metric = "matched_outputs" if case["supported"] else "matched_refusals"
+        for pin in order:
+            stats[pin][metric] += matched[pin]
+            if case["supported"]:
+                supported_samples[pin].append(median(outcome_samples[pin]))
+    eligible = []
+    for pin, row in stats.items():
+        row["supported_p95_ns"] = evaluator._p95(supported_samples[pin])
+        row["eligible"] = row["matched_outputs"] + row["matched_refusals"] == len(cases)
+        if row["eligible"]:
+            eligible.append((row["supported_p95_ns"], pin))
+    return {"version": 1, "scope": "development-only direct reference selection", "suite_sha256": suite_sha256,
+            "runtime": _runtime_identity(), "repeats": repeats, "cases": len(cases),
+            "supported_cases": sum(case["supported"] for case in cases), "references": stats,
+            "selected_reference_sha256": min(eligible)[1] if eligible else None}
 
 
 def _json_audit_binding(development, suite, group_pointer):
@@ -314,6 +379,12 @@ def _parser():
     command.add_argument("protected")
     command.add_argument("--group-pointer", help="JSON Pointer to a stable string or integer entity ID")
     command.add_argument("-o", "--output", required=True)
+    command = commands.add_parser("select-reference", help="rank pinned direct controls on labeled development cases")
+    command.add_argument("suite")
+    command.add_argument("--suite-sha256", required=True)
+    command.add_argument("--reference", action="append", nargs=2, metavar=("PATH", "SHA256"), required=True)
+    command.add_argument("--repeats", type=int, default=7)
+    command.add_argument("-o", "--output", required=True)
     command = commands.add_parser("freeze", help="write a private reviewer lock")
     command.add_argument("artifact")
     command.add_argument("suite")
@@ -365,7 +436,15 @@ def main(argv=None):
         if args.action == "hash-reference":
             sys.stdout.buffer.write(encode({"reference_sha256": reference_digest(args.reference)}) + b"\n")
             return 0
-        if args.action == "audit-json-groups":
+        if args.action == "select-reference":
+            pins = {pin for _, pin in args.reference}
+            if len(pins) != len(args.reference) or not 2 <= len(pins) <= 8 or not all(map(is_digest, pins)):
+                raise Invalid("reference selection needs 2 to 8 distinct pinned references")
+            suite = load(args.suite, limit=MAX_REPORT)
+            cases = _reference_cases(suite, args.suite_sha256, args.repeats)
+            references = {pin: load_reference(path, pin, validate=False) for path, pin in args.reference}
+            document = _rank_references(cases, references, args.suite_sha256, args.repeats)
+        elif args.action == "audit-json-groups":
             document = audit_json_groups(load(args.development, limit=MAX_REPORT), load(args.protected, limit=MAX_REPORT),
                                          group_pointer=args.group_pointer)
         elif args.action == "freeze":
@@ -393,7 +472,8 @@ def main(argv=None):
             document = action(load(args.lock), load(args.report, limit=MAX_REPORT),
                               lock_sha256=args.lock_sha256, report_sha256=args.report_sha256, **extra)
         write_new(args.output, document)
-        keys = {"audit-json-groups": "audit_sha256", "freeze": "lock_sha256", "evaluate": "report_sha256",
+        keys = {"select-reference": "selection_sha256", "audit-json-groups": "audit_sha256",
+                "freeze": "lock_sha256", "evaluate": "report_sha256",
                 "export": "receipt_sha256", "review": "review_sha256", "qualify": "decision_sha256"}
         key = keys[args.action]
         sys.stdout.buffer.write(encode({key: digest(document)}) + b"\n")
@@ -407,6 +487,8 @@ def main(argv=None):
         return {"ACCEPT": 0, "INCONCLUSIVE": 3, "REJECT": 4}[document["decision"]]
     if args.action == "audit-json-groups":
         return 4 if document["status"] == "overlap" else 0
+    if args.action == "select-reference":
+        return 0 if document["selected_reference_sha256"] is not None else 3
     return 0
 
 

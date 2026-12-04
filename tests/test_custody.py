@@ -10,7 +10,9 @@ from unittest.mock import patch
 
 from distillanything.codec import Invalid, digest, encode, load, write_new
 from distillanything.compiler import compile_workflow
-from distillanything.custody import audit_json_groups, evaluate_protected, export_receipt, freeze, qualify_protected, review_record
+from distillanything.custody import (
+    audit_json_groups, evaluate_protected, export_receipt, freeze, qualify_protected, review_record, select_reference,
+)
 from distillanything.economics import CATEGORIES
 from distillanything.ir import parse
 from distillanything.oracle import OracleDecision
@@ -54,6 +56,29 @@ class CustodyTest(unittest.TestCase):
         lock = self.lock if lock is None else lock
         return evaluate_protected(self.artifact, self.suite, lock, lock_sha256=digest(lock),
                                   oracle=self.oracle, **options)
+
+    def test_reference_selection_chooses_fastest_eligible_control(self):
+        suite = {**self.suite, "cases": [_case(1, "development"),
+                                        dict(_case(2, "regression"), supported=False, expected=None)]}
+        clock = 0
+
+        def implementation(cost, refuses):
+            def run(value):
+                nonlocal clock
+                clock += cost
+                return Outcome("inconclusive") if refuses and "-2 " in value else Outcome("ok", value.strip())
+            return run
+
+        refs = {"a" * 64: implementation(10, True), "b" * 64: implementation(5, True),
+                "c" * 64: implementation(1, False)}
+        with patch("distillanything.custody.perf_counter_ns", side_effect=lambda: clock):
+            result = select_reference(suite, refs, suite_sha256=digest(suite), repeats=3)
+        self.assertEqual(result["selected_reference_sha256"], "b" * 64)
+        self.assertEqual(result["references"]["b" * 64]["supported_p95_ns"], 5)
+        self.assertFalse(result["references"]["c" * 64]["eligible"])
+        self.assertEqual(result["references"]["c" * 64]["matched_refusals"], 0)
+        with self.assertRaisesRegex(Invalid, "only development and regression"):
+            select_reference(self.suite, refs, suite_sha256=digest(self.suite), repeats=3)
 
     def test_exports_aggregate_without_raw_data_or_dictionary_targets(self):
         report = self._evaluate()

@@ -126,6 +126,34 @@ approved byte snapshot after checking the lock, suite, and Python runtime
 identity. It also checks the source hash before loading the file.
 [Example source](../examples/strip_reference.py)
 
+When more than one direct implementation is eligible, select the baseline
+before inspecting holdout results. Pass 2 to 8 reviewed Python sources and
+the separately recorded digest of the development or regression suite:
+
+```sh
+python -m distillanything.custody select-reference "$PRIVATE/development.json" \
+  --suite-sha256 "$DEVELOPMENT_DIGEST" \
+  --reference "$PRIVATE/reference-a.py" "$REFERENCE_A_DIGEST" \
+  --reference "$PRIVATE/reference-b.py" "$REFERENCE_B_DIGEST" \
+  -o "$PRIVATE/reference-selection.json"
+```
+
+The command interleaves loaded implementations with the same inputs, one
+warmup and seven timed calls per case by default. Each reference must match
+all exact outputs and expected refusals. Among eligible references it
+selects the lowest nearest-rank p95 of the supported case medians, breaking
+ties by digest. Exit 3 means no reference met every label. The output contains
+metrics and digests only. Keep it with the custody record, then use its
+`selected_reference_sha256` as `REFERENCE_DIGEST` for the freeze below.
+Use the same execution boundary and machine class when interpreting the
+selection. The Python files are trusted reviewer code.
+
+A rehearsal on 128 GH Archive development inputs qualified all three
+published direct controls. The fused control led at 177.958 µs p95, with
+the strict shared-codec control at 179.125 µs and the delimiter-bound
+control at 203.000 µs. This was a single local run of the selector, with
+nine measured repeats. [Direct controls and original study](webhook-benchmark.md#source-and-holdout)
+
 ```sh
 python -m distillanything.custody hash-reference "$PRIVATE/reference.py"
 python -m distillanything.custody freeze artifact.json "$PRIVATE/suite.json" \
