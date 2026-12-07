@@ -80,6 +80,32 @@ class CustodyTest(unittest.TestCase):
         with self.assertRaisesRegex(Invalid, "only development and regression"):
             select_reference(self.suite, refs, suite_sha256=digest(self.suite), repeats=3)
 
+    def test_freeze_uses_the_pinned_selection_for_the_exact_development_suite(self):
+        dev = {**self.suite, "cases": [_case(90, "development")]}
+
+        def correct(value):
+            return Outcome("ok", value.strip())
+
+        refs = {"a" * 64: correct, "b" * 64: lambda value: Outcome("ok", value)}
+        selection = select_reference(dev, refs, suite_sha256=digest(dev), repeats=1)
+        pin = digest(selection)
+        options = {"reference_selection": selection, "reference_selection_sha256": pin, "json_development_suite": dev}
+        lock = self._freeze(**options)
+        self.assertEqual(lock["policy"]["baseline_sha256"], "a" * 64)
+        self.assertEqual(lock["reference_selection_sha256"], pin)
+        with self.assertRaisesRegex(Invalid, "approved reviewer reference"):
+            self._evaluate(lock, json_development_suite=dev, reference=correct, reference_sha256="b" * 64)
+        report = self._evaluate(lock, json_development_suite=dev, reference=correct, reference_sha256="a" * 64)
+        receipt = export_receipt(lock, report, lock_sha256=digest(lock), report_sha256=digest(report))
+        self.assertNotIn(pin.encode(), encode(receipt))
+        with self.assertRaisesRegex(Invalid, "does not match the development suite"):
+            self._freeze(**{**options, "json_development_suite": {**dev, "cases": [_case(91, "development")]}})
+        forged = {**selection, "selected_reference_sha256": "b" * 64}
+        with self.assertRaises(Invalid):
+            self._freeze(**{**options, "reference_selection": forged})
+        with self.assertRaisesRegex(Invalid, "lowest-p95 eligible winner"):
+            self._freeze(**{**options, "reference_selection": forged, "reference_selection_sha256": digest(forged)})
+
     def test_exports_aggregate_without_raw_data_or_dictionary_targets(self):
         report = self._evaluate()
         receipt = export_receipt(self.lock, report, lock_sha256=digest(self.lock),

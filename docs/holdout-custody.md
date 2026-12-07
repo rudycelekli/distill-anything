@@ -143,10 +143,32 @@ warmup and seven timed calls per case by default. Each reference must match
 all exact outputs and expected refusals. Among eligible references it
 selects the lowest nearest-rank p95 of the supported case medians, breaking
 ties by digest. Exit 3 means no reference met every label. The output contains
-metrics and digests only. Keep it with the custody record, then use its
-`selected_reference_sha256` as `REFERENCE_DIGEST` for the freeze below.
+metrics and digests only. Keep it with the custody record.
 Use the same execution boundary and machine class when interpreting the
 selection. The Python files are trusted reviewer code.
+
+To bind the full selection to the freeze, retain the `selection_sha256`
+printed by `select-reference` in your trusted record. Use the same
+development suite and reviewer runtime used during selection:
+
+```sh
+python -m distillanything.custody freeze artifact.json "$PRIVATE/suite.json" \
+  --artifact-sha256 "$CANDIDATE_DIGEST" --json-development-suite "$PRIVATE/development.json" \
+  --reference-selection "$PRIVATE/reference-selection.json" --reference-selection-sha256 "$SELECTION_DIGEST" \
+  --profile mvp -o "$PRIVATE/lock.json"
+```
+
+Freeze checks the receipt digest, recomputes its winning arm, and binds
+its source digest into the lock. Evaluation requires that exact source
+via `--reference` and the locked suite via `--json-development-suite`.
+The private lock records the selection receipt digest. The direct-source
+workflow below is also available to reviewers with an independently
+approved source commitment.
+
+The binding rehearsal used the receipt from 128 development events. It
+refused a different eligible reference before evaluation and accepted the
+selected source, which matched the compiled workflow on all 282 existing
+diagnostic labels. This verifies the handoff on the known public data.
 
 A rehearsal on 128 GH Archive development inputs qualified all three
 published direct controls. The fused control led at 177.958 µs p95, with

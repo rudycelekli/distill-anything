@@ -188,13 +188,49 @@ def _json_audit_binding(development, suite, group_pointer):
     return binding
 
 
+def _selected_reference(selection, selection_sha256, development, development_sha256):
+    _pin(selection, selection_sha256)
+    fields(selection, "version scope suite_sha256 runtime repeats cases supported_cases references selected_reference_sha256")
+    cases = len(development["cases"])
+    supported = sum(case["supported"] for case in development["cases"])
+    if (type(selection["version"]) is not int or selection["version"] != 1
+            or selection["scope"] != "development-only direct reference selection"
+            or selection["suite_sha256"] != development_sha256 or selection["runtime"] != _runtime_identity()
+            or type(selection["cases"]) is not int or selection["cases"] != cases
+            or type(selection["supported_cases"]) is not int or selection["supported_cases"] != supported
+            or not supported or not _valid_repeats(selection["repeats"])):
+        raise Invalid("reference selection does not match the development suite or reviewer runtime")
+    references = selection["references"]
+    if type(references) is not dict or not 2 <= len(references) <= 8:
+        raise Invalid("invalid reference selection arms")
+    eligible = []
+    for pin, row in references.items():
+        fields(row, "matched_outputs matched_refusals eligible supported_p95_ns")
+        outputs, refusals, timing = (row[key] for key in ("matched_outputs", "matched_refusals", "supported_p95_ns"))
+        if (not is_digest(pin) or type(outputs) is not int or not 0 <= outputs <= supported
+                or type(refusals) is not int or not 0 <= refusals <= cases - supported
+                or type(timing) not in (int, float) or timing <= 0
+                or row["eligible"] is not (outputs + refusals == cases)):
+            raise Invalid("invalid reference selection arm")
+        if row["eligible"]:
+            eligible.append((timing, pin))
+    if not eligible or selection["selected_reference_sha256"] != min(eligible)[1]:
+        raise Invalid("reference selection lacks the lowest-p95 eligible winner")
+    return selection["selected_reference_sha256"]
+
+
 def freeze(artifact, suite, *, artifact_sha256, profile, repeats, oracle=None, reference_sha256=None,
-           json_development_suite=None, json_group_pointer=None):
+           json_development_suite=None, json_group_pointer=None, reference_selection=None,
+           reference_selection_sha256=None):
     """Return a private lock. Send only its SHA-256 through a trusted channel."""
     if not is_digest(artifact_sha256) or not _valid_repeats(repeats):
         raise Invalid("a trusted artifact SHA-256 and 1–25 repeats are required")
     if reference_sha256 is not None and not is_digest(reference_sha256):
         raise Invalid("invalid reviewer reference SHA-256")
+    if (reference_selection is None) != (reference_selection_sha256 is None):
+        raise Invalid("supply both a reference selection and its trusted SHA-256")
+    if reference_selection is not None and (reference_sha256 is not None or json_development_suite is None):
+        raise Invalid("a reference selection requires a development suite and supplies its own reference SHA-256")
     _, baseline = compile_plan(artifact, expected_sha256=artifact_sha256)
     _protected_suite(suite, baseline.name)
     if json_group_pointer is not None and json_development_suite is None:
@@ -202,6 +238,10 @@ def freeze(artifact, suite, *, artifact_sha256, profile, repeats, oracle=None, r
     audit = {}
     if json_development_suite is not None:
         audit["json_group_audit"] = _json_audit_binding(json_development_suite, suite, json_group_pointer)
+    if reference_selection is not None:
+        reference_sha256 = _selected_reference(reference_selection, reference_selection_sha256, json_development_suite,
+                                               audit["json_group_audit"]["development_sha256"])
+        audit["reference_selection_sha256"] = reference_selection_sha256
     oracle = make_oracle("exact-json") if oracle is None else oracle
     baseline_sha256 = reference_sha256 or artifact["manifest"]["baseline_sha256"]
     policy = {"version": 1, "profile": profile, "artifact_sha256": artifact_sha256,
@@ -221,6 +261,8 @@ def _lock(lock, lock_sha256):
         names += " runtime"
     if type(lock) is dict and "json_group_audit" in lock:
         names += " json_group_audit"
+    if type(lock) is dict and "reference_selection_sha256" in lock:
+        names += " reference_selection_sha256"
     fields(lock, names)
     if "runtime" in lock:
         runtime = lock["runtime"]
@@ -245,6 +287,10 @@ def _lock(lock, lock_sha256):
     _policy(policy)
     if not is_digest(policy.get("baseline_sha256")):
         raise Invalid("reviewer lock requires a baseline commitment")
+    if "reference_selection_sha256" in lock and (not is_digest(lock["reference_selection_sha256"])
+                                                 or lock["baseline_kind"] != "reviewer_reference"
+                                                 or "json_group_audit" not in lock):
+        raise Invalid("invalid reviewer lock reference selection")
     return policy
 
 
@@ -389,7 +435,10 @@ def _parser():
     command.add_argument("artifact")
     command.add_argument("suite")
     command.add_argument("--artifact-sha256", required=True)
-    command.add_argument("--reference-sha256", help="reviewer-approved SHA-256 of the direct reference")
+    baseline = command.add_mutually_exclusive_group()
+    baseline.add_argument("--reference-sha256", help="reviewer-approved SHA-256 of the direct reference")
+    baseline.add_argument("--reference-selection", help="use the winner from this development selection receipt")
+    command.add_argument("--reference-selection-sha256", help="trusted SHA-256 of the development selection receipt")
     command.add_argument("--json-development-suite", help="require a clear JSON group audit against this suite")
     command.add_argument("--json-group-pointer", help="also audit stable IDs at this JSON Pointer")
     command.add_argument("--profile", choices=("mvp", "v1"), default="mvp")
@@ -448,10 +497,16 @@ def main(argv=None):
             document = audit_json_groups(load(args.development, limit=MAX_REPORT), load(args.protected, limit=MAX_REPORT),
                                          group_pointer=args.group_pointer)
         elif args.action == "freeze":
+            selection = None
+            if args.reference_selection is not None:
+                selection = load(args.reference_selection)
+                if type(selection) is not dict:
+                    raise Invalid("invalid reference selection receipt")
             document = freeze(load(args.artifact), load(args.suite, limit=MAX_REPORT), artifact_sha256=args.artifact_sha256,
                               profile=args.profile, repeats=args.repeats, oracle=make_oracle(args.oracle),
                               reference_sha256=args.reference_sha256, json_development_suite=development,
-                              json_group_pointer=args.json_group_pointer)
+                              json_group_pointer=args.json_group_pointer, reference_selection=selection,
+                              reference_selection_sha256=args.reference_selection_sha256)
         elif args.action == "evaluate":
             document = evaluate_protected(load(args.artifact), load(args.suite, limit=MAX_REPORT), load(args.lock),
                                           lock_sha256=args.lock_sha256, reference_path=args.reference,
