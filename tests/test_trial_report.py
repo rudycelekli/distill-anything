@@ -55,3 +55,16 @@ class TrialReportTest(unittest.TestCase):
         origin["url"] = "file:///private_directory"
         self.assertIsNone(_checkout_commit(json.dumps(origin)))
         self.assertIsNone(_checkout_commit("invalid"))
+
+    def test_official_archive_install_records_only_an_exact_commit(self):
+        pin = "a" * 40
+        prefix = "https://github.com/rudycelekli/distill-anything/archive/"
+        url = prefix + pin + ".tar.gz"
+        origin = {"url": url, "archive_info": {"hashes": {"sha256": "0" * 64}}}
+        self.assertEqual(_checkout_commit(json.dumps(origin)), pin)
+        for changed in (prefix + "refs/heads/main.tar.gz", prefix + "abc123.tar.gz", url + "?secret=1",
+                        url.replace("rudycelekli/", "a-fork/"), url.replace("https://", "http://"),
+                        url.replace("github.com/", "github.com.example.net/")):
+            with self.subTest(url=changed):
+                self.assertIsNone(_checkout_commit(json.dumps({**origin, "url": changed})))
+        self.assertIsNone(_checkout_commit(json.dumps({"url": url})))

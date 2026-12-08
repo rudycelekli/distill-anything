@@ -2,6 +2,8 @@
 
 ## 0.5.0a6 (unreleased)
 
+- Record commit provenance for developer trials installed from an exact GitHub source archive.
+
 - Freeze the selected direct baseline from a pinned development receipt and verify the winning source during evaluation.
 
 - Select the lowest-p95 eligible reviewer reference on pinned development labels before freezing a holdout.
