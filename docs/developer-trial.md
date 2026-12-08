@@ -8,8 +8,8 @@ through the first passing check on your own examples.
 ## Set up
 
 Start a timer, then create a Python 3.11+ environment in an empty working
-folder. The trial currently installs from GitHub and uses Git to resolve
-the checkout revision.
+folder. The trial installs from a public GitHub archive pinned to a full
+commit. Python and pip are sufficient for setup.
 
 ```sh
 python -m venv .venv
@@ -19,8 +19,12 @@ Activate the environment with `source .venv/bin/activate` on macOS or Linux,
 or `.\.venv\Scripts\Activate.ps1` in PowerShell. Then install the package.
 
 ```sh
-python -m pip install "git+https://github.com/rudycelekli/distill-anything.git@main"
+python -m pip install "https://github.com/rudycelekli/distill-anything/archive/3c909583098a6504ee6768de12c5d7b346c81692.tar.gz"
 ```
+
+This archive builds the unreleased `0.5.0a6` source for the trial. A clean
+macOS install exercised the text recipe and returned the pinned commit in
+`trial-report` without invoking Git.
 
 ## Check a webhook workflow
 
@@ -92,8 +96,8 @@ mismatched case. [Recipe guide](recipes.md)
 ## Share the result
 
 Post a short report in the [developer trial thread](https://github.com/rudycelekli/distill-anything/issues/1).
-Copy the JSON from `trial-report`. It includes the installed version and,
-for a GitHub trial install, the checkout commit when available.
+Copy the JSON from `trial-report`. It includes the installed version and
+the full source commit for the pinned GitHub archive above.
 Leave out payloads, full check reports, raw error messages, and artifact files.
 
 ```text
